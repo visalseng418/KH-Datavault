@@ -38,7 +38,7 @@ export const datasetCategoryEnum = pgEnum('dataset_category', [
   'other',
 ]);
 
-export const fileFormatEnum = pgEnum('file_format', ['csv', 'json', 'xlsx', 'parquet']);
+export const fileFormatEnum = pgEnum('file_format', ['csv', 'json', 'xlsx', 'parquet', 'zip']);
 
 // --- Tables ----------------------------------------------------------------
 

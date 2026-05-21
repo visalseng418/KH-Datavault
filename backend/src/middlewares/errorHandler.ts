@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
 import { AppError } from '@utils/errors';
 import logger from '@utils/logger';
 
@@ -9,6 +10,16 @@ export const errorHandler = (
   _next: NextFunction
 ): void => {
   if (res.headersSent) return;
+
+  if (err instanceof ZodError) {
+    const details = err.issues.map((e) => ({
+      field: e.path.join('.'),
+      message: e.message,
+    }));
+    logger.warn('Validation error', { path: req.path, details });
+    res.status(422).json({ error: 'Validation failed', details });
+    return;
+  }
 
   if (err instanceof AppError) {
     logger.warn(`${err.statusCode} ${err.message}`, { path: req.path, method: req.method });

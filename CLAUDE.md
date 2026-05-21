@@ -99,7 +99,7 @@ datasets:
   id (uuid PK), user_id→users, title, slug (unique),
   description, category (enum), tags (text[]),
   file_key (R2 object key), file_name, file_size (bigint),
-  file_format (enum: csv/json/xlsx/parquet),
+  file_format (enum: csv/json/xlsx/parquet/zip),
   row_count (nullable), column_count (nullable),
   download_count (default 0), is_public (bool default true),
   search_vector (tsvector), created_at, updated_at
@@ -213,8 +213,8 @@ JWT_EXPIRES_IN=7d
 
 - ✅ Phase 1: Project setup (TypeScript, ESLint, Prettier, Docker, folder structure)
 - ✅ Phase 2: Database schema + Drizzle migrations
-- ⬜ Phase 3: Auth (Google OAuth2 implementation using passport-google-oauth2)
-- ⬜ Phase 4: Cloudflare R2 integration (upload, download, delete, presigned URLs)
+- ✅ Phase 3: Auth (Google OAuth2 implementation using passport-google-oauth2)
+- ✅ Phase 4: Cloudflare R2 integration (upload, download, delete, presigned URLs)
 - ⬜ Phase 5: Dataset upload API (stream to R2, parse preview, save metadata)
 - ⬜ Phase 6: Dataset browse + search (full-text search, filters, pagination)
 - ⬜ Phase 7: Dataset detail page + CSV/Excel preview table
@@ -238,14 +238,18 @@ JWT_EXPIRES_IN=7d
 
 ## Known Tradeoffs
 
-| Decision                          | Reason                                                            |
-| --------------------------------- | ----------------------------------------------------------------- |
-| Cloudflare R2 over AWS S3         | No egress fees — critical for file download platform on free tier |
+| Decision                          | Reason                                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| Cloudflare R2 over AWS S3         | No egress fees — critical for file download platform on free tier                             |
 | Two R2 buckets (data + assets)    | Separate dataset files from avatars/static assets; independent access control and public URLs |
-| Stream to R2, never disk          | VM storage limited, streaming is cleaner and faster               |
-| PostgreSQL FTS over Elasticsearch | Elasticsearch needs 1GB+ RAM alone, overkill for MVP              |
-| Server-side preview generation    | Consistent across all file types, no browser memory issues        |
-| Presigned URLs for download       | Files served from CDN, backend not in download path               |
-| Guest downloads allowed           | Lower friction = more downloads = more useful platform            |
-| Slugs over UUIDs in URLs          | Better UX and SEO — `/datasets/cambodia-population-2024`          |
-| OAuth only (no email/password)    | Simpler auth, no password reset flow, faster to build             |
+| Stream to R2, never disk          | VM storage limited, streaming is cleaner and faster                                           |
+| PostgreSQL FTS over Elasticsearch | Elasticsearch needs 1GB+ RAM alone, overkill for MVP                                          |
+| Server-side preview generation    | Consistent across all file types, no browser memory issues                                    |
+| Presigned URLs for download       | Files served from CDN, backend not in download path                                           |
+| Guest downloads allowed           | Lower friction = more downloads = more useful platform                                        |
+| Slugs over UUIDs in URLs          | Better UX and SEO — `/datasets/cambodia-population-2024`                                      |
+| OAuth only (no email/password)    | Simpler auth, no password reset flow, faster to build                                         |
+
+## Future Optimization (Not implementing right now)
+
+1. prefix with date partition (e.g. datasets/YYYY/MM/{userId}/{uuid}) for improved listing performance at millions of files

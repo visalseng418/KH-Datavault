@@ -1,4 +1,4 @@
-export type FileFormat = 'csv' | 'json' | 'xlsx' | 'parquet';
+export type FileFormat = 'csv' | 'json' | 'xlsx' | 'parquet' | 'zip';
 
 export type DatasetCategory =
   | 'economics'

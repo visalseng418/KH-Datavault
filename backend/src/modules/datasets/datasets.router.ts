@@ -1,13 +1,12 @@
 import { Router } from 'express';
-
-// Phase 5-8: Dataset routes
-// GET    /api/datasets
-// GET    /api/datasets/:slug
-// POST   /api/datasets
-// PUT    /api/datasets/:id
-// DELETE /api/datasets/:id
-// GET    /api/datasets/:id/download
+import { authenticate } from '@middlewares/authenticate';
+import { upload } from '@middlewares/upload';
+import { asyncHandler } from '@utils/asyncHandler';
+import { createDataset } from '@modules/datasets/datasets.controller';
 
 const router = Router();
+
+// POST /api/datasets — upload (auth required, multipart/form-data)
+router.post('/', authenticate, upload.single('file'), asyncHandler(createDataset));
 
 export default router;
