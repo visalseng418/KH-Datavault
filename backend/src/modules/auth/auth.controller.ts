@@ -1,25 +1,46 @@
 import { Request, Response } from 'express';
-import { signToken, getUserById } from '@modules/auth/auth.service';
-import { env } from '@config/env';
-import { NotFoundError } from '@utils/errors';
+import { signAccessToken, signRefreshToken, verifyRefreshToken, getUserById } from '@modules/auth/auth.service';
+import { env, REFRESH_TOKEN_LIFETIME_MS } from '@config/env';
+import { NotFoundError, UnauthorizedError } from '@utils/errors';
 
-const COOKIE_NAME = 'token';
+const REFRESH_COOKIE = 'refresh_token';
 
-const cookieOptions = {
+const refreshCookieOptions = {
   httpOnly: true,
   secure: env.isProduction,
   sameSite: 'lax' as const,
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days — matches JWT_EXPIRES_IN
+  maxAge: REFRESH_TOKEN_LIFETIME_MS,
 };
 
 export const handleGoogleCallback = (req: Request, res: Response): void => {
-  const token = signToken(req.user as Express.User);
-  res.cookie(COOKIE_NAME, token, cookieOptions);
-  res.redirect(`${env.CLIENT_URL}/auth/callback`);
+  const refreshToken = signRefreshToken(req.user as Express.User);
+  // Remove the legacy 'token' cookie from the pre-refactor single-token system.
+  res.clearCookie('token', { httpOnly: true, secure: env.isProduction, sameSite: 'lax' });
+  res.cookie(REFRESH_COOKIE, refreshToken, refreshCookieOptions);
+  res.redirect(`${env.CLIENT_URL}/`);
+};
+
+export const refresh = async (req: Request, res: Response): Promise<void> => {
+  const token = req.cookies?.[REFRESH_COOKIE] as string | undefined;
+  if (!token) throw new UnauthorizedError('No refresh token');
+
+  const payload = verifyRefreshToken(token);
+  if (!payload) throw new UnauthorizedError('Invalid or expired refresh token');
+
+  const user = await getUserById(payload.id);
+  if (!user) throw new UnauthorizedError('User not found');
+
+  const newAccessToken = signAccessToken(user);
+  const newRefreshToken = signRefreshToken(user);
+
+  res.cookie(REFRESH_COOKIE, newRefreshToken, refreshCookieOptions);
+
+  const { id, email, name, avatarUrl, bio, createdAt } = user;
+  res.json({ accessToken: newAccessToken, user: { id, email, name, avatarUrl, bio, createdAt } });
 };
 
 export const logout = (_req: Request, res: Response): void => {
-  res.clearCookie(COOKIE_NAME, {
+  res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
     secure: env.isProduction,
     sameSite: 'lax',
@@ -30,7 +51,6 @@ export const logout = (_req: Request, res: Response): void => {
 export const getMe = async (req: Request, res: Response): Promise<void> => {
   const user = await getUserById(req.user!.id);
   if (!user) throw new NotFoundError('User not found');
-
   const { id, email, name, avatarUrl, bio, createdAt } = user;
   res.json({ id, email, name, avatarUrl, bio, createdAt });
 };

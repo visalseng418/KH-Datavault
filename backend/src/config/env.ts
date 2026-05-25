@@ -20,7 +20,6 @@ const REQUIRED_VARS = [
   'GOOGLE_CLIENT_SECRET',
   'GOOGLE_REDIRECT_URI',
   'JWT_SECRET',
-  'JWT_EXPIRES_IN',
 ] as const;
 
 const missing = REQUIRED_VARS.filter((key) => !process.env[key]);
@@ -53,7 +52,11 @@ export const env = {
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET as string,
   GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI as string,
   JWT_SECRET: process.env.JWT_SECRET as string,
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN as string,
   isDevelopment: process.env.NODE_ENV === 'development',
   isProduction: process.env.NODE_ENV === 'production',
 } as const;
+
+// Single sources of truth for token lifetimes.
+// Derive all JWT expiresIn values and cookie maxAge from these — never hardcode elsewhere.
+export const ACCESS_TOKEN_LIFETIME_MS = 15 * 60 * 1000;           // 15 minutes
+export const REFRESH_TOKEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000; // 7 days

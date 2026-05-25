@@ -1,23 +1,65 @@
 import multer from 'multer';
 import { ValidationError } from '@utils/errors';
+import logger from '@utils/logger';
 
 const ALLOWED_EXTENSIONS = new Set(['csv', 'json', 'xlsx', 'parquet', 'zip']);
 const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
 
-/**
- * Multer middleware configured for in-memory storage.
- * Files are held as req.file.buffer and streamed to R2 — never written to disk.
- * Use as: router.post('/datasets', upload.single('file'), controller)
- */
+function rejectTraversal(req: Express.Request, filename: string): boolean {
+  if (/\.\.|[/\\]/.test(filename)) {
+    logger.warn('File upload rejected — path traversal attempt', {
+      ip: (req as any).ip, // eslint-disable-line @typescript-eslint/no-explicit-any
+      filename,
+    });
+    return true;
+  }
+  return false;
+}
+
 export const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE_BYTES },
-  fileFilter(_req, file, cb) {
+  fileFilter(req, file, cb) {
+    if (rejectTraversal(req, file.originalname)) {
+      return cb(new ValidationError('Invalid filename'));
+    }
     const ext = file.originalname.split('.').pop()?.toLowerCase() ?? '';
     if (!ALLOWED_EXTENSIONS.has(ext)) {
+      logger.warn('File upload rejected — unsupported extension', {
+        ip: (req as any).ip, // eslint-disable-line @typescript-eslint/no-explicit-any
+        filename: file.originalname,
+        ext,
+      });
       return cb(
         new ValidationError(
           `Unsupported file type ".${ext}". Allowed formats: ${[...ALLOWED_EXTENSIONS].join(', ')}`
+        )
+      );
+    }
+    cb(null, true);
+  },
+});
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AVATAR_SIZE_BYTES },
+  fileFilter(req, file, cb) {
+    if (rejectTraversal(req, file.originalname)) {
+      return cb(new ValidationError('Invalid filename'));
+    }
+    const ext = file.originalname.split('.').pop()?.toLowerCase() ?? '';
+    if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+      logger.warn('Avatar upload rejected — unsupported extension', {
+        ip: (req as any).ip, // eslint-disable-line @typescript-eslint/no-explicit-any
+        filename: file.originalname,
+        ext,
+      });
+      return cb(
+        new ValidationError(
+          `Unsupported image type ".${ext}". Allowed: jpg, jpeg, png, webp, gif`
         )
       );
     }

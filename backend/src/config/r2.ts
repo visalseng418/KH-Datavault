@@ -49,9 +49,21 @@ export async function deleteFile(bucket: string, key: string): Promise<void> {
 export async function getPresignedUrl(
   bucket: string,
   key: string,
+  fileName?: string,
   expiresIn = 900
 ): Promise<string> {
-  return getSignedUrl(r2, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn });
+  return getSignedUrl(
+    r2,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      // Forces browser to download the file instead of displaying it inline.
+      ResponseContentDisposition: fileName
+        ? `attachment; filename="${fileName}"`
+        : 'attachment',
+    }),
+    { expiresIn }
+  );
 }
 
 /**

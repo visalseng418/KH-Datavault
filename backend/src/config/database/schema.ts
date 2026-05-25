@@ -10,6 +10,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -71,6 +72,7 @@ export const datasets = pgTable(
     rowCount: integer('row_count'),
     columnCount: integer('column_count'),
     downloadCount: integer('download_count').notNull().default(0),
+    upvoteCount: integer('upvote_count').notNull().default(0),
     isPublic: boolean('is_public').notNull().default(true),
     // Maintained by the datasets_search_vector trigger — never written from code.
     searchVector: tsvector('search_vector'),
@@ -120,11 +122,30 @@ export const downloads = pgTable(
   ]
 );
 
+export const upvotes = pgTable(
+  'upvotes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    datasetId: uuid('dataset_id')
+      .notNull()
+      .references(() => datasets.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('upvotes_user_dataset_idx').on(table.userId, table.datasetId),
+    index('upvotes_dataset_id_idx').on(table.datasetId),
+  ]
+);
+
 // --- Relations (for the Drizzle query API) ---------------------------------
 
 export const usersRelations = relations(users, ({ many }) => ({
   datasets: many(datasets),
   downloads: many(downloads),
+  upvotes: many(upvotes),
 }));
 
 export const datasetsRelations = relations(datasets, ({ one, many }) => ({
@@ -134,6 +155,12 @@ export const datasetsRelations = relations(datasets, ({ one, many }) => ({
     references: [datasetPreviews.datasetId],
   }),
   downloads: many(downloads),
+  upvotes: many(upvotes),
+}));
+
+export const upvotesRelations = relations(upvotes, ({ one }) => ({
+  user: one(users, { fields: [upvotes.userId], references: [users.id] }),
+  dataset: one(datasets, { fields: [upvotes.datasetId], references: [datasets.id] }),
 }));
 
 export const datasetPreviewsRelations = relations(datasetPreviews, ({ one }) => ({
@@ -158,3 +185,5 @@ export type DatasetPreviewRow = typeof datasetPreviews.$inferSelect;
 export type NewDatasetPreviewRow = typeof datasetPreviews.$inferInsert;
 export type DownloadRow = typeof downloads.$inferSelect;
 export type NewDownloadRow = typeof downloads.$inferInsert;
+export type UpvoteRow = typeof upvotes.$inferSelect;
+export type NewUpvoteRow = typeof upvotes.$inferInsert;
