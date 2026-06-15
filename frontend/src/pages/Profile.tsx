@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Calendar, ChevronLeft, ChevronRight, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -33,9 +33,10 @@ function ProfileSkeleton() {
 
 
 export default function Profile() {
-  const { id } = useParams<{ id: string }>();
+  const { username } = useParams<{ username: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Math.max(1, Number(searchParams.get('page') ?? '1'));
+  const navigate = useNavigate();
 
   const { user: me } = useAuthStore();
 
@@ -44,15 +45,26 @@ export default function Profile() {
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
+    if (!username) return;
     setIsLoading(true);
     setNotFound(false);
+    document.title = 'Loading... | KH DataHub';
     usersApi
-      .getProfile(id, page, LIMIT)
-      .then(setProfile)
-      .catch(() => setNotFound(true))
+      .getProfile(username, page, LIMIT)
+      .then((data) => {
+        setProfile(data);
+        document.title = `${data.user.name} | KH DataHub`;
+        // If accessed via UUID and the user has a username, redirect to canonical URL.
+        if (data.user.username && username !== data.user.username) {
+          navigate(`/profile/${data.user.username}`, { replace: true });
+        }
+      })
+      .catch(() => {
+        setNotFound(true);
+        document.title = 'User Not Found | KH DataHub';
+      })
       .finally(() => setIsLoading(false));
-  }, [id, page]);
+  }, [username, page]);
 
   const goToPage = (p: number) => {
     setSearchParams((prev) => {

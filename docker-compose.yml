@@ -1,6 +1,21 @@
 version: '3.8'
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Quick start:  docker compose up -d --build
+#
+# First run only — apply database migrations:
+#   docker compose run --rm migrate
+#
+# Backend .env notes for Docker networking:
+#   DATABASE_URL  → use "postgres"  as host  (not localhost)
+#   REDIS_URL     → use "redis"     as host  (not localhost)
+#   CLIENT_URL    → http://localhost:3000
+# ─────────────────────────────────────────────────────────────────────────────
+
 services:
+
+  # ── Infrastructure ──────────────────────────────────────────────────────────
+
   postgres:
     image: postgres:16
     container_name: kh-datahub-postgres
@@ -19,5 +34,65 @@ services:
       retries: 5
       start_period: 10s
 
+  redis:
+    image: redis:7-alpine
+    container_name: kh-datahub-redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    command: redis-server --save 60 1 --loglevel warning
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # ── Database migrations (runs once and exits) ────────────────────────────────
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: kh-datahub-migrate
+    command: node dist/migrate.js
+    env_file: ./backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  # ── Application ─────────────────────────────────────────────────────────────
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: kh-datahub-backend
+    ports:
+      - '5000:5000'
+    env_file: ./backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: kh-datahub-frontend
+    ports:
+      - '3000:80'
+    depends_on:
+      - backend
+    restart: unless-stopped
+
 volumes:
   postgres_data:
+  redis_data:

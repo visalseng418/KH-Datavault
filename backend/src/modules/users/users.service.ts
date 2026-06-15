@@ -1,12 +1,15 @@
 import { randomUUID } from 'crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@config/database/db';
-import { users, datasets } from '@config/database/schema';
+import { users, datasets, upvotes, bookmarks } from '@config/database/schema';
 import { uploadFile, deleteFile, getPublicUrl } from '@config/r2';
 import { env } from '@config/env';
-import { NotFoundError } from '@utils/errors';
+import { NotFoundError, ConflictError } from '@utils/errors';
 import logger from '@utils/logger';
-import type { GetUserProfileInput, GetMyDatasetsInput, UpdateProfileInput } from '@modules/users/users.validator';
+import { getCache, setCache, deleteCacheByPattern, CACHE_KEYS, CACHE_TTL } from '@utils/cache';
+import { type FileFormat, PUBLIC_COLUMNS, AUTHOR_COLUMNS as DATASET_AUTHOR_COLUMNS } from '@modules/datasets/datasets.constants';
+import type { DatasetSummary } from '@modules/datasets/datasets.service';
+import type { GetUserProfileInput, GetMyDatasetsInput, UpdateProfileInput, GetMyBookmarksInput, GetMyArchivedInput, CheckUsernameInput } from '@modules/users/users.validator';
 
 // Columns returned for the dataset list — no fileKey or searchVector.
 const PROFILE_DATASET_COLUMNS = {
@@ -25,6 +28,7 @@ const PROFILE_DATASET_COLUMNS = {
   downloadCount: datasets.downloadCount,
   upvoteCount: datasets.upvoteCount,
   isPublic: datasets.isPublic,
+  archivedAt: datasets.archivedAt,
   createdAt: datasets.createdAt,
   updatedAt: datasets.updatedAt,
 };
@@ -34,13 +38,29 @@ const AUTHOR_COLUMNS = {
   name: users.name,
   avatarUrl: users.avatarUrl,
   bio: users.bio,
+  username: users.username,
 };
 
 export async function getMyDatasets(userId: string, input: GetMyDatasetsInput) {
-  const { page, limit } = input;
-  const where = eq(datasets.userId, userId);
+  const { page, limit, search, category, format, tag, isPublic, sort } = input;
 
-  const [statsResult, rows] = await Promise.all([
+  // Stats are always unfiltered — stat cards show totals across all user datasets.
+  const baseWhere = eq(datasets.userId, userId);
+
+  const filterClauses: ReturnType<typeof eq>[] = [eq(datasets.userId, userId)];
+  if (search) filterClauses.push(ilike(datasets.title, `%${search}%`));
+  if (category) filterClauses.push(eq(datasets.category, category));
+  if (format) filterClauses.push(eq(datasets.fileFormat, format as FileFormat));
+  if (tag) filterClauses.push(sql`${tag} = ANY(${datasets.tags})` as ReturnType<typeof eq>);
+  if (isPublic !== undefined) filterClauses.push(eq(datasets.isPublic, isPublic));
+  const filteredWhere = and(...filterClauses);
+
+  const orderByClause =
+    sort === 'downloads' ? desc(datasets.downloadCount) :
+    sort === 'upvotes' ? desc(datasets.upvoteCount) :
+    desc(datasets.createdAt);
+
+  const [statsResult, filteredCountResult, rows] = await Promise.all([
     db
       .select({
         total: sql<number>`count(*)::int`,
@@ -49,18 +69,23 @@ export async function getMyDatasets(userId: string, input: GetMyDatasetsInput) {
         privateCount: sql<number>`count(*) filter (where ${datasets.isPublic} = false)::int`,
       })
       .from(datasets)
-      .where(where),
+      .where(baseWhere),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(datasets)
+      .where(filteredWhere),
     db
       .select({ ...PROFILE_DATASET_COLUMNS, author: AUTHOR_COLUMNS })
       .from(datasets)
       .innerJoin(users, eq(datasets.userId, users.id))
-      .where(where)
-      .orderBy(desc(datasets.createdAt))
+      .where(filteredWhere)
+      .orderBy(orderByClause)
       .limit(limit)
       .offset((page - 1) * limit),
   ]);
 
   const s = statsResult[0] ?? { total: 0, totalDownloads: 0, publicCount: 0, privateCount: 0 };
+  const filteredTotal = filteredCountResult[0]?.total ?? 0;
 
   return {
     stats: {
@@ -71,31 +96,109 @@ export async function getMyDatasets(userId: string, input: GetMyDatasetsInput) {
     },
     datasets: {
       data: rows,
-      total: s.total,
+      total: filteredTotal,
       page,
       limit,
-      totalPages: Math.ceil(s.total / limit),
+      totalPages: Math.ceil(filteredTotal / limit),
     },
   };
 }
 
-export async function getPublicProfile(userId: string, input: GetUserProfileInput) {
+export async function getMyBookmarks(
+  userId: string,
+  input: GetMyBookmarksInput
+): Promise<{
+  data: DatasetSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}> {
+  const { page, limit, search, category, format, tag, sort } = input;
+
+  const filterClauses: ReturnType<typeof eq>[] = [
+    eq(bookmarks.userId, userId),
+    eq(datasets.isPublic, true),
+  ];
+  if (search) filterClauses.push(ilike(datasets.title, `%${search}%`));
+  if (category) filterClauses.push(eq(datasets.category, category));
+  if (format) filterClauses.push(eq(datasets.fileFormat, format as FileFormat));
+  if (tag) filterClauses.push(sql`${tag} = ANY(${datasets.tags})` as ReturnType<typeof eq>);
+  const filteredWhere = and(...filterClauses);
+
+  const orderByClause =
+    sort === 'downloads' ? desc(datasets.downloadCount) :
+    sort === 'upvotes' ? desc(datasets.upvoteCount) :
+    desc(bookmarks.createdAt);
+
+  const [countResult, rows] = await Promise.all([
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(bookmarks)
+      .innerJoin(datasets, eq(bookmarks.datasetId, datasets.id))
+      .where(filteredWhere),
+    db
+      .select({ ...PUBLIC_COLUMNS, author: DATASET_AUTHOR_COLUMNS })
+      .from(bookmarks)
+      .innerJoin(datasets, eq(bookmarks.datasetId, datasets.id))
+      .innerJoin(users, eq(datasets.userId, users.id))
+      .where(filteredWhere)
+      .orderBy(orderByClause)
+      .limit(limit)
+      .offset((page - 1) * limit),
+  ]);
+
+  const total = countResult[0]?.total ?? 0;
+
+  // Batch check upvotes for the returned datasets.
+  let upvotedIds = new Set<string>();
+  if (rows.length > 0) {
+    const userUpvotes = await db
+      .select({ datasetId: upvotes.datasetId })
+      .from(upvotes)
+      .where(and(eq(upvotes.userId, userId), inArray(upvotes.datasetId, rows.map((r) => r.id))));
+    upvotedIds = new Set(userUpvotes.map((u) => u.datasetId));
+  }
+
+  return {
+    data: rows.map((r) => ({
+      ...r,
+      hasUpvoted: upvotedIds.has(r.id),
+      hasBookmarked: true,
+    })) as DatasetSummary[],
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function getPublicProfile(identifier: string, input: GetUserProfileInput) {
   const { page, limit } = input;
 
+  // Resolve identifier to user — supports both UUID (legacy) and username (preferred).
   const [user] = await db
     .select({
       id: users.id,
       name: users.name,
       avatarUrl: users.avatarUrl,
       bio: users.bio,
+      username: users.username,
       createdAt: users.createdAt,
     })
     .from(users)
-    .where(eq(users.id, userId));
+    .where(UUID_RE.test(identifier) ? eq(users.id, identifier) : eq(users.username, identifier));
 
   if (!user) throw new NotFoundError('User not found');
 
-  const where = and(eq(datasets.userId, userId), eq(datasets.isPublic, true));
+  // Cache by canonical user ID so invalidation on profile update always works.
+  const cacheKey = `${CACHE_KEYS.USER_PROFILE(user.id)}:${page}:${limit}`;
+  const cached = await getCache(cacheKey);
+  if (cached) return cached;
+
+  const where = and(eq(datasets.userId, user.id), eq(datasets.isPublic, true));
 
   const [countResult, rows] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` }).from(datasets).where(where),
@@ -111,7 +214,7 @@ export async function getPublicProfile(userId: string, input: GetUserProfileInpu
 
   const total = countResult[0]?.total ?? 0;
 
-  return {
+  const profile = {
     user,
     datasets: {
       data: rows,
@@ -121,7 +224,21 @@ export async function getPublicProfile(userId: string, input: GetUserProfileInpu
       totalPages: Math.ceil(total / limit),
     },
   };
+
+  await setCache(cacheKey, profile, CACHE_TTL.USER_PROFILE);
+  return profile;
 }
+
+const PROFILE_RETURNING = {
+  id: users.id,
+  email: users.email,
+  name: users.name,
+  avatarUrl: users.avatarUrl,
+  bio: users.bio,
+  username: users.username,
+  hasAgreedToTerms: users.hasAgreedToTerms,
+  createdAt: users.createdAt,
+};
 
 export async function uploadAvatar(userId: string, file: Express.Multer.File) {
   const ext = file.originalname.split('.').pop()!.toLowerCase();
@@ -142,14 +259,7 @@ export async function uploadAvatar(userId: string, file: Express.Multer.File) {
       .update(users)
       .set({ avatarUrl: newAvatarUrl })
       .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        name: users.name,
-        avatarUrl: users.avatarUrl,
-        bio: users.bio,
-        createdAt: users.createdAt,
-      });
+      .returning(PROFILE_RETURNING);
 
     if (!updated) throw new NotFoundError('User not found');
 
@@ -162,6 +272,7 @@ export async function uploadAvatar(userId: string, file: Express.Multer.File) {
     }
 
     logger.info('Avatar updated', { userId });
+    await deleteCacheByPattern(`${CACHE_KEYS.USER_PROFILE(userId)}:*`);
     return updated;
   } catch (error) {
     await deleteFile(env.R2_ASSETS_BUCKET, key).catch((cleanupErr: unknown) =>
@@ -212,28 +323,72 @@ export async function deleteMyAccount(userId: string): Promise<void> {
   // 4. Delete user — cascade removes datasets, dataset_previews, downloads.
   await db.delete(users).where(eq(users.id, userId));
 
+  await deleteCacheByPattern(`${CACHE_KEYS.USER_PROFILE(userId)}:*`);
   logger.info('Account deleted', { userId, datasetsRemoved: userDatasets.length });
 }
 
+// --- Archived datasets --------------------------------------------------------
+
+export async function getMyArchivedDatasets(userId: string, input: GetMyArchivedInput) {
+  const { page, limit } = input;
+  const where = and(eq(datasets.userId, userId), isNotNull(datasets.archivedAt));
+
+  const [countResult, rows] = await Promise.all([
+    db.select({ total: sql<number>`count(*)::int` }).from(datasets).where(where),
+    db
+      .select({ ...PROFILE_DATASET_COLUMNS, author: AUTHOR_COLUMNS })
+      .from(datasets)
+      .innerJoin(users, eq(datasets.userId, users.id))
+      .where(where)
+      .orderBy(desc(datasets.archivedAt))
+      .limit(limit)
+      .offset((page - 1) * limit),
+  ]);
+
+  const total = countResult[0]?.total ?? 0;
+
+  return {
+    data: rows.map((r) => ({ ...r, hasUpvoted: false, hasBookmarked: false })),
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+export async function checkUsernameAvailability(_input: CheckUsernameInput): Promise<{ available: boolean }> {
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.username, _input.username));
+  return { available: !existing };
+}
+
 export async function updateMyProfile(userId: string, input: UpdateProfileInput) {
-  const set: { name?: string; bio?: string | null } = {};
+  const set: {
+    name?: string;
+    bio?: string | null;
+    username?: string;
+    hasAgreedToTerms?: boolean;
+  } = {};
+
   if (input.name !== undefined) set.name = input.name;
   if (input.bio !== undefined) set.bio = input.bio;
+  if (input.username !== undefined) set.username = input.username;
+  if (input.hasAgreedToTerms !== undefined) set.hasAgreedToTerms = input.hasAgreedToTerms;
+
+  // Guard: username must not be taken by another user.
+  if (input.username !== undefined) {
+    const [taken] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.username, input.username), ne(users.id, userId)));
+    if (taken) throw new ConflictError('Username is already taken');
+  }
 
   // Nothing to update — return current profile without a redundant write.
   if (Object.keys(set).length === 0) {
-    const [user] = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        name: users.name,
-        avatarUrl: users.avatarUrl,
-        bio: users.bio,
-        createdAt: users.createdAt,
-      })
-      .from(users)
-      .where(eq(users.id, userId));
-
+    const [user] = await db.select(PROFILE_RETURNING).from(users).where(eq(users.id, userId));
     if (!user) throw new NotFoundError('User not found');
     return user;
   }
@@ -242,16 +397,10 @@ export async function updateMyProfile(userId: string, input: UpdateProfileInput)
     .update(users)
     .set(set)
     .where(eq(users.id, userId))
-    .returning({
-      id: users.id,
-      email: users.email,
-      name: users.name,
-      avatarUrl: users.avatarUrl,
-      bio: users.bio,
-      createdAt: users.createdAt,
-    });
+    .returning(PROFILE_RETURNING);
 
   if (!updated) throw new NotFoundError('User not found');
   logger.info('Profile updated', { userId, fields: Object.keys(set) });
+  await deleteCacheByPattern(`${CACHE_KEYS.USER_PROFILE(userId)}:*`);
   return updated;
 }

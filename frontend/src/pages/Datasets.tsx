@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, SlidersHorizontal, Plus } from 'lucide-react';
+import { SearchDropdown } from '@/components/search/SearchDropdown';
 import { DatasetCard, DatasetCardSkeleton } from '@/components/datasets/DatasetCard';
 import { datasetsApi } from '@/api/datasets';
+import { pushRecentQuery } from '@/lib/recent-storage';
 import type { Dataset } from '@/types/api.types';
 
 const CATEGORIES = [
@@ -20,13 +20,12 @@ const SORT_OPTIONS = [
   { value: 'relevance', label: 'Relevance' },
 ] as const;
 
-const filterSelectClass =
-  'h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none ' +
-  'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 ' +
-  'text-foreground disabled:opacity-50 cursor-pointer';
 
 export default function Datasets() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  useEffect(() => { document.title = 'Datasets | KH DataHub'; }, []);
 
   // Read current filter state from URL
   const urlSearch = searchParams.get('search') ?? '';
@@ -42,6 +41,64 @@ export default function Datasets() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Quick-filter category chips, computed from DB on the backend and cached.
+  const [popularCategories, setPopularCategories] = useState<string[]>([]);
+  useEffect(() => {
+    datasetsApi
+      .popularCategories()
+      .then(({ categories }) => setPopularCategories(categories.map((c) => c.category)))
+      .catch(() => setPopularCategories([]));
+  }, []);
+
+  // Filter modal — draft state so selections only commit when Apply is pressed
+  const [filterOpen, setFilterOpen] = useState(false);
+  useEffect(() => {
+    document.body.style.overflow = filterOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [filterOpen]);
+  const [draftCategory, setDraftCategory] = useState(category);
+  const [draftFormat, setDraftFormat] = useState(format);
+  const [draftSort, setDraftSort] = useState(sort);
+
+  // Sync draft from URL whenever the modal opens
+  useEffect(() => {
+    if (filterOpen) {
+      setDraftCategory(category);
+      setDraftFormat(format);
+      setDraftSort(sort);
+    }
+  }, [filterOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const applyFilters = () => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (draftCategory) next.set('category', draftCategory); else next.delete('category');
+      if (draftFormat) next.set('format', draftFormat); else next.delete('format');
+      if (draftSort !== 'recent') next.set('sort', draftSort); else next.delete('sort');
+      next.delete('page');
+      return next;
+    });
+    setFilterOpen(false);
+  };
+
+  const clearDraft = () => {
+    setDraftCategory('');
+    setDraftFormat('');
+    setDraftSort('recent');
+    // Apply the cleared state immediately and close
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('category');
+      next.delete('format');
+      next.delete('sort');
+      next.delete('page');
+      return next;
+    });
+    setFilterOpen(false);
+  };
+
+  const activeFilterCount = [category, format, sort !== 'recent' ? sort : ''].filter(Boolean).length;
 
   const LIMIT = 12;
 
@@ -62,13 +119,18 @@ export default function Datasets() {
     [setSearchParams]
   );
 
-  // Debounce search input → URL
+  // Debounce search input → URL, but only when the input actually differs from the URL.
+  // Without this guard the effect re-fires whenever updateParam is recreated (React Router
+  // rebuild on every render), which calls updateParam('search', '') 400 ms after any
+  // navigation and strips the `page` param, bouncing the user back to page 1.
   useEffect(() => {
+    if (searchInput === urlSearch) return;
     const timer = setTimeout(() => {
       updateParam('search', searchInput);
+      if (searchInput.trim()) pushRecentQuery(searchInput.trim());
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchInput, updateParam]);
+  }, [searchInput, urlSearch, updateParam]);
 
   // Sync URL search param back to input when navigating (e.g. from hero search)
   useEffect(() => {
@@ -100,78 +162,205 @@ export default function Datasets() {
       .finally(() => setIsLoading(false));
   }, [urlSearch, category, format, sort, page]);
 
-  const hasActiveFilters = !!(urlSearch || category || format);
-
   const clearFilters = () => {
     setSearchInput('');
     setSearchParams({});
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       {/* Page header */}
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Datasets</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Browse and download open datasets about Cambodia
         </p>
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/upload')}
+            className="flex items-center gap-1 rounded-full bg-foreground px-3 py-1.5 text-xs font-semibold text-background transition-colors hover:bg-foreground/85"
+          >
+            <Plus className="size-3.5" />
+            New Dataset
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="rounded-full border border-[#e5e7eb] px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-[#f9fafb]"
+          >
+            Your Work
+          </button>
+        </div>
       </div>
 
-      {/* Filter bar */}
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        {/* Search */}
-        <div className="relative flex-1 min-w-48">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+      {/* Search + Filters bar — wrapper is relative so the popup anchors to it */}
+      <div className="relative mb-6">
+        <div className="flex items-center rounded-full border border-[#e5e7eb] bg-white">
+          <SearchDropdown
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={setSearchInput}
+            onSubmit={(q) => {
+              setSearchInput(q);
+              updateParam('search', q);
+              pushRecentQuery(q);
+            }}
             placeholder="Search datasets…"
-            className="pl-9 h-8 text-sm"
+            noInputBorder
+            className="flex-1 min-w-0"
           />
+          <div className="h-5 w-px shrink-0 bg-[#e5e7eb]" />
+          <button
+            type="button"
+            onClick={() => setFilterOpen((v) => !v)}
+            className="flex items-center gap-1.5 rounded-r-full px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-[#f9fafb]"
+          >
+            <SlidersHorizontal className="size-4 text-foreground" />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] font-bold text-background">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Category */}
-        <select
-          value={category}
-          onChange={(e) => updateParam('category', e.target.value)}
-          className={filterSelectClass}
-        >
-          <option value="">All categories</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c} className="capitalize">{c.charAt(0).toUpperCase() + c.slice(1)}</option>
-          ))}
-        </select>
+        {/* Filter popup — anchored below the search bar, right-aligned */}
+        <>
+          <div
+            className={`fixed inset-0 z-10 transition-opacity duration-200 ${filterOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
+            onClick={() => setFilterOpen(false)}
+          />
+          <div className={`absolute right-0 top-full z-20 mt-2 flex w-[440px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all duration-200 ${filterOpen ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-2 pointer-events-none'}`}>
+            <div className="p-6">
 
-        {/* Format */}
-        <select
-          value={format}
-          onChange={(e) => updateParam('format', e.target.value)}
-          className={filterSelectClass}
-        >
-          <option value="">All formats</option>
-          {FORMATS.map((f) => (
-            <option key={f} value={f}>{f.toUpperCase()}</option>
-          ))}
-        </select>
+              {/* CATEGORY */}
+              <section className="mb-6">
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Category
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {CATEGORIES.map((c) => {
+                    const active = draftCategory === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setDraftCategory(active ? '' : c)}
+                        className={`rounded-full px-3 py-1.5 text-sm capitalize transition-colors ${
+                          active
+                            ? 'bg-[#e5e7eb] font-semibold text-foreground'
+                            : 'border border-[#e5e7eb] text-foreground hover:border-foreground'
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-        {/* Sort */}
-        <select
-          value={sort}
-          onChange={(e) => updateParam('sort', e.target.value)}
-          className={filterSelectClass}
-        >
-          {SORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
+              {/* FILE TYPES */}
+              <section className="mb-6">
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  File Types
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {FORMATS.map((f) => {
+                    const active = draftFormat === f;
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setDraftFormat(active ? '' : f)}
+                        className={`rounded-full px-3 py-1.5 text-sm uppercase transition-colors ${
+                          active
+                            ? 'bg-[#e5e7eb] font-semibold text-foreground'
+                            : 'border border-[#e5e7eb] text-foreground hover:border-foreground'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-        {/* Clear filters */}
-        {hasActiveFilters && (
-          <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1 text-muted-foreground">
-            <X className="size-3.5" />
-            Clear
-          </Button>
-        )}
+              {/* SORT BY */}
+              <section>
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Sort By
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {SORT_OPTIONS.map((o) => {
+                    const active = draftSort === o.value;
+                    return (
+                      <button
+                        key={o.value}
+                        type="button"
+                        onClick={() => setDraftSort(o.value)}
+                        className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
+                          active
+                            ? 'bg-[#e5e7eb] font-semibold text-foreground'
+                            : 'border border-[#e5e7eb] text-foreground hover:border-foreground'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-2 border-t border-[#e5e7eb] px-6 py-4">
+              <button
+                type="button"
+                onClick={clearDraft}
+                className="rounded-full px-6 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-[#e5e7eb]"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={applyFilters}
+                className="rounded-full bg-foreground px-7 py-2 text-sm font-semibold text-background transition-colors hover:bg-foreground/90"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </>
+      </div>
+
+      {/* Quick-filter category chips — driven by /api/datasets/categories/popular */}
+      <div className="mb-6 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => updateParam('category', '')}
+          className={`rounded-full px-3 py-1 text-xs transition-colors ${
+            category === ''
+              ? 'bg-[#d1d5db] font-bold text-foreground'
+              : 'border border-border text-foreground hover:border-foreground'
+          }`}
+        >
+          All datasets
+        </button>
+        {popularCategories.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => updateParam('category', c)}
+            className={`rounded-full px-3 py-1 text-xs capitalize transition-colors ${
+              category === c
+                ? 'bg-[#d1d5db] font-bold text-foreground'
+                : 'border border-border text-foreground hover:border-foreground'
+            }`}
+          >
+            {c}
+          </button>
+        ))}
       </div>
 
       {/* Result count */}
@@ -204,19 +393,18 @@ export default function Datasets() {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="mt-8 flex items-center justify-center gap-1">
-          <Button
-            variant="outline"
-            size="sm"
+        <div className="mt-10 flex items-center justify-center gap-1">
+          <button
+            type="button"
             disabled={page <= 1}
             onClick={() => updateParam('page', String(page - 1))}
-            className="gap-1"
+            className="flex size-8 items-center justify-center rounded-full text-foreground transition-colors hover:bg-[#f3f4f6] disabled:opacity-30"
           >
-            <ChevronLeft className="size-4" /> Prev
-          </Button>
+            <ChevronLeft className="size-4" />
+          </button>
 
           {Array.from({ length: totalPages }, (_, i) => i + 1)
-            .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+            .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 2)
             .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
               if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('ellipsis');
               acc.push(p);
@@ -224,29 +412,33 @@ export default function Datasets() {
             }, [])
             .map((item, idx) =>
               item === 'ellipsis' ? (
-                <span key={`ellipsis-${idx}`} className="px-1 text-sm text-muted-foreground">…</span>
+                <span key={`ellipsis-${idx}`} className="flex size-8 items-center justify-center text-sm text-muted-foreground">
+                  …
+                </span>
               ) : (
-                <Button
+                <button
                   key={item}
-                  variant={item === page ? 'default' : 'outline'}
-                  size="sm"
+                  type="button"
                   onClick={() => updateParam('page', String(item))}
-                  className="w-8"
+                  className={`flex size-8 items-center justify-center rounded-full text-sm transition-colors ${
+                    item === page
+                      ? 'bg-foreground font-semibold text-background'
+                      : 'text-foreground hover:bg-[#f3f4f6]'
+                  }`}
                 >
                   {item}
-                </Button>
+                </button>
               )
             )}
 
-          <Button
-            variant="outline"
-            size="sm"
+          <button
+            type="button"
             disabled={page >= totalPages}
             onClick={() => updateParam('page', String(page + 1))}
-            className="gap-1"
+            className="flex size-8 items-center justify-center rounded-full text-foreground transition-colors hover:bg-[#f3f4f6] disabled:opacity-30"
           >
-            Next <ChevronRight className="size-4" />
-          </Button>
+            <ChevronRight className="size-4" />
+          </button>
         </div>
       )}
     </div>

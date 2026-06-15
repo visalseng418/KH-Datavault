@@ -50,6 +50,8 @@ export const users = pgTable('users', {
   avatarUrl: text('avatar_url'),
   googleId: varchar('google_id', { length: 255 }).notNull().unique(),
   bio: text('bio'),
+  username: varchar('username', { length: 50 }).unique(),
+  hasAgreedToTerms: boolean('has_agreed_to_terms').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -74,6 +76,8 @@ export const datasets = pgTable(
     downloadCount: integer('download_count').notNull().default(0),
     upvoteCount: integer('upvote_count').notNull().default(0),
     isPublic: boolean('is_public').notNull().default(true),
+    currentVersion: integer('current_version').notNull().default(1),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     // Maintained by the datasets_search_vector trigger — never written from code.
     searchVector: tsvector('search_vector'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -140,12 +144,55 @@ export const upvotes = pgTable(
   ]
 );
 
+export const bookmarks = pgTable(
+  'bookmarks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    datasetId: uuid('dataset_id')
+      .notNull()
+      .references(() => datasets.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('bookmarks_user_dataset_idx').on(table.userId, table.datasetId),
+    index('bookmarks_user_id_idx').on(table.userId),
+    index('bookmarks_dataset_id_idx').on(table.datasetId),
+  ]
+);
+
+export const datasetVersions = pgTable(
+  'dataset_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    datasetId: uuid('dataset_id')
+      .notNull()
+      .references(() => datasets.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    fileKey: text('file_key').notNull(),
+    fileName: text('file_name').notNull(),
+    fileSize: bigint('file_size', { mode: 'number' }).notNull(),
+    fileFormat: fileFormatEnum('file_format').notNull(),
+    rowCount: integer('row_count'),
+    columnCount: integer('column_count'),
+    changelog: text('changelog'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('dataset_versions_dataset_id_idx').on(table.datasetId),
+    uniqueIndex('dataset_versions_dataset_version_idx').on(table.datasetId, table.version),
+  ]
+);
+
 // --- Relations (for the Drizzle query API) ---------------------------------
 
 export const usersRelations = relations(users, ({ many }) => ({
   datasets: many(datasets),
   downloads: many(downloads),
   upvotes: many(upvotes),
+  bookmarks: many(bookmarks),
 }));
 
 export const datasetsRelations = relations(datasets, ({ one, many }) => ({
@@ -156,6 +203,12 @@ export const datasetsRelations = relations(datasets, ({ one, many }) => ({
   }),
   downloads: many(downloads),
   upvotes: many(upvotes),
+  versions: many(datasetVersions),
+  bookmarks: many(bookmarks),
+}));
+
+export const datasetVersionsRelations = relations(datasetVersions, ({ one }) => ({
+  dataset: one(datasets, { fields: [datasetVersions.datasetId], references: [datasets.id] }),
 }));
 
 export const upvotesRelations = relations(upvotes, ({ one }) => ({
@@ -175,6 +228,11 @@ export const downloadsRelations = relations(downloads, ({ one }) => ({
   user: one(users, { fields: [downloads.userId], references: [users.id] }),
 }));
 
+export const bookmarksRelations = relations(bookmarks, ({ one }) => ({
+  user: one(users, { fields: [bookmarks.userId], references: [users.id] }),
+  dataset: one(datasets, { fields: [bookmarks.datasetId], references: [datasets.id] }),
+}));
+
 // --- Inferred row types (DB layer — distinct from API types in shared/) ----
 
 export type UserRow = typeof users.$inferSelect;
@@ -187,3 +245,7 @@ export type DownloadRow = typeof downloads.$inferSelect;
 export type NewDownloadRow = typeof downloads.$inferInsert;
 export type UpvoteRow = typeof upvotes.$inferSelect;
 export type NewUpvoteRow = typeof upvotes.$inferInsert;
+export type DatasetVersionRow = typeof datasetVersions.$inferSelect;
+export type NewDatasetVersionRow = typeof datasetVersions.$inferInsert;
+export type BookmarkRow = typeof bookmarks.$inferSelect;
+export type NewBookmarkRow = typeof bookmarks.$inferInsert;

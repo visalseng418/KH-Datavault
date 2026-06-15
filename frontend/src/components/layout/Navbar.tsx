@@ -54,23 +54,19 @@ export default function Navbar() {
               <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <UserAvatar name={user.name} avatarUrl={user.avatarUrl} className="size-8" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-72">
                 <div className="px-2 py-1.5">
                   <p className="text-sm font-medium">{user.name}</p>
                   <p className="text-xs text-muted-foreground">{user.email}</p>
                 </div>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/dashboard" className="flex items-center gap-2">
-                    <LayoutDashboard className="size-4" />
-                    Your Datasets
-                  </Link>
+                <DropdownMenuItem onClick={() => navigate('/dashboard')} className="flex items-center gap-2">
+                  <LayoutDashboard className="size-4" />
+                  Your Datasets
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to="/settings" className="flex items-center gap-2">
-                    <UserCog className="size-4" />
-                    Your Profile
-                  </Link>
+                <DropdownMenuItem onClick={() => navigate('/settings')} className="flex items-center gap-2">
+                  <UserCog className="size-4" />
+                  Your Profile
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -83,11 +79,8 @@ export default function Navbar() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Button
-              size="sm"
-              onClick={() => { window.location.href = '/api/auth/google'; }}
-            >
-              Sign in with Google
+            <Button size="sm" onClick={() => navigate('/login')}>
+              Sign in
             </Button>
           )}
         </div>

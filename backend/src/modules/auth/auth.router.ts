@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { env } from '@config/env';
@@ -8,8 +8,6 @@ import { authenticate } from '@middlewares/authenticate';
 import { asyncHandler } from '@utils/asyncHandler';
 import { authFlowLimiter, refreshLimiter } from '@middlewares/rateLimiter';
 
-// Register the Google OAuth2 strategy once at module load.
-// session: false throughout — auth state is carried by the HttpOnly JWT cookie.
 passport.use(
   new GoogleStrategy(
     {
@@ -19,8 +17,8 @@ passport.use(
     },
     async (_accessToken, _refreshToken, profile, done) => {
       try {
-        const user = await upsertUser(profile);
-        done(null, { id: user.id, email: user.email });
+        const { user } = await upsertUser(profile);
+        done(null, { id: user.id, email: user.email, username: user.username });
       } catch (error) {
         done(error as Error);
       }
@@ -30,14 +28,18 @@ passport.use(
 
 const router = Router();
 
-// Kick off the OAuth2 flow — browser is redirected to Google's consent screen.
-router.get(
-  '/google',
-  authFlowLimiter,
-  passport.authenticate('google', { scope: ['profile', 'email'], session: false })
-);
+// Accept an optional ?intent=signin|register and encode it in the OAuth state so it
+// survives the Google redirect. The NullStateStore (session: false) does not validate
+// state, so the value is passed through as-is and readable in the callback.
+router.get('/google', authFlowLimiter, (req: Request, res: Response, next: NextFunction) => {
+  const intent = req.query.intent === 'register' ? 'register' : 'signin';
+  passport.authenticate('google', {
+    scope: ['profile', 'email'],
+    session: false,
+    state: intent,
+  })(req, res, next);
+});
 
-// Google redirects back here with ?code=... after the user consents.
 router.get(
   '/google/callback',
   authFlowLimiter,

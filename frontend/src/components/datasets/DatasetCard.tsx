@@ -2,8 +2,15 @@ import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Download, FileText, ArrowBigUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DatasetEllipsisMenu } from '@/components/datasets/DatasetEllipsisMenu';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useUpvote } from '@/hooks/useUpvote';
 import { CATEGORY_COLORS, formatFileSize } from '@/lib/dataset-utils';
@@ -11,8 +18,8 @@ import type { Dataset, DatasetAuthor } from '@/types/api.types';
 
 function AuthorPopover({ author }: { author: DatasetAuthor }) {
   const [open, setOpen] = useState(false);
-  const showTimer = useRef<ReturnType<typeof setTimeout>>();
-  const hideTimer = useRef<ReturnType<typeof setTimeout>>();
+  const showTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const scheduleShow = () => {
     clearTimeout(hideTimer.current);
@@ -30,9 +37,8 @@ function AuthorPopover({ author }: { author: DatasetAuthor }) {
       onMouseEnter={scheduleShow}
       onMouseLeave={scheduleHide}
     >
-      {/* Avatar trigger */}
       <Link
-        to={`/profile/${author.id}`}
+        to={`/profile/${author.username ?? author.id}`}
         onClick={(e) => e.stopPropagation()}
         className="block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -43,7 +49,6 @@ function AuthorPopover({ author }: { author: DatasetAuthor }) {
         />
       </Link>
 
-      {/* Popover */}
       {open && (
         <div
           onMouseEnter={scheduleShow}
@@ -64,7 +69,7 @@ function AuthorPopover({ author }: { author: DatasetAuthor }) {
             </p>
           )}
           <Link
-            to={`/profile/${author.id}`}
+            to={`/profile/${author.username ?? author.id}`}
             onClick={(e) => e.stopPropagation()}
             className="text-xs text-foreground underline underline-offset-4 hover:text-muted-foreground"
           >
@@ -80,21 +85,31 @@ export function DatasetCardSkeleton() {
   return (
     <Card>
       <CardHeader>
-        <Skeleton className="h-4 w-20 mb-2" />
+        <Skeleton className="mb-2 h-4 w-20" />
         <Skeleton className="h-5 w-full" />
         <Skeleton className="h-4 w-3/4" />
       </CardHeader>
       <CardContent>
-        <Skeleton className="h-4 w-full mb-2" />
+        <Skeleton className="mb-2 h-4 w-full" />
         <Skeleton className="h-4 w-2/3" />
       </CardContent>
     </Card>
   );
 }
 
-export function DatasetCard({ dataset }: { dataset: Dataset }) {
+export function DatasetCard({
+  dataset,
+  onRemoveBookmark,
+}: {
+  dataset: Dataset;
+  onRemoveBookmark?: () => void;
+}) {
   const navigate = useNavigate();
-  const { upvoted, count: upvoteCount, toggleUpvote } = useUpvote(dataset.id, dataset.upvoteCount, dataset.hasUpvoted);
+  const { upvoted, count: upvoteCount, toggleUpvote } = useUpvote(
+    dataset.id,
+    dataset.upvoteCount,
+    dataset.hasUpvoted,
+  );
 
   return (
     <Card
@@ -108,10 +123,15 @@ export function DatasetCard({ dataset }: { dataset: Dataset }) {
           >
             {dataset.category}
           </span>
-          <Badge variant="secondary" className="text-xs font-normal">
-            {dataset.fileFormat.toUpperCase()}
-          </Badge>
+
+          <DatasetEllipsisMenu
+            datasetId={dataset.id}
+            hasBookmarked={dataset.hasBookmarked}
+            onRemoveBookmark={onRemoveBookmark}
+            align="start"
+          />
         </div>
+
         <CardTitle className="mt-1 line-clamp-2 text-sm leading-snug">
           {dataset.title}
         </CardTitle>
@@ -119,17 +139,17 @@ export function DatasetCard({ dataset }: { dataset: Dataset }) {
           {dataset.description}
         </CardDescription>
       </CardHeader>
+
       <CardContent>
-        <div className="mb-3 flex flex-wrap gap-1">
-          {dataset.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-            >
-              {tag}
-            </span>
-          ))}
+        <div className="mb-3 flex items-center gap-2">
+          <Badge variant="secondary" className="text-xs font-normal">
+            {dataset.fileFormat.toUpperCase()}
+          </Badge>
+          <span className="text-xs text-muted-foreground">
+            By <span className="underline underline-offset-2">{dataset.author.name}</span>
+          </span>
         </div>
+
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">

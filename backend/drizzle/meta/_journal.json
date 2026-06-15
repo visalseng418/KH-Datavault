@@ -15,6 +15,41 @@
       "when": 1779350441037,
       "tag": "0001_marvelous_natasha_romanoff",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1779693357169,
+      "tag": "0002_old_scrambler",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1780030561321,
+      "tag": "0003_add_bookmarks",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1780100000000,
+      "tag": "0004_update_search_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1780200000000,
+      "tag": "0005_add_trgm_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1780300000000,
+      "tag": "0006_add_username_terms",
+      "breakpoints": true
     }
   ]
 }

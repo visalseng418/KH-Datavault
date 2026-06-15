@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from '@utils/errors';
+import { MulterError } from '@middlewares/upload';
 import logger from '@utils/logger';
 
 export const errorHandler = (
@@ -18,6 +19,15 @@ export const errorHandler = (
     }));
     logger.warn('Validation error', { path: req.path, details });
     res.status(422).json({ error: 'Validation failed', details });
+    return;
+  }
+
+  if (err instanceof MulterError) {
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'File too large. Maximum allowed size is 5 MB.'
+      : `Upload error: ${err.message}`;
+    logger.warn('Multer error', { code: err.code, path: req.path });
+    res.status(422).json({ error: message });
     return;
   }
 

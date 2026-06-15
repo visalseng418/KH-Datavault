@@ -68,6 +68,8 @@ export default function Home() {
   const [stats, setStats] = useState<DatasetStats>({ total: 0, categoryCount: 0, formatCount: 0 });
   const navigate = useNavigate();
 
+  useEffect(() => { document.title = 'KH DataHub'; }, []);
+
   useEffect(() => {
     datasetsApi
       .list({ sort: 'popular', limit: 6 })

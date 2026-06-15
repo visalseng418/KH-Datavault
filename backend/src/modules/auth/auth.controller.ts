@@ -13,11 +13,13 @@ const refreshCookieOptions = {
 };
 
 export const handleGoogleCallback = (req: Request, res: Response): void => {
-  const refreshToken = signRefreshToken(req.user as Express.User);
-  // Remove the legacy 'token' cookie from the pre-refactor single-token system.
+  const user = req.user as Express.User;
+  const refreshToken = signRefreshToken(user);
   res.clearCookie('token', { httpOnly: true, secure: env.isProduction, sameSite: 'lax' });
   res.cookie(REFRESH_COOKIE, refreshToken, refreshCookieOptions);
-  res.redirect(`${env.CLIENT_URL}/`);
+  // New / incomplete users go to onboarding; returning users land on home.
+  const redirectTo = user.username ? '/' : '/onboarding';
+  res.redirect(`${env.CLIENT_URL}${redirectTo}`);
 };
 
 export const refresh = async (req: Request, res: Response): Promise<void> => {
@@ -35,8 +37,8 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
 
   res.cookie(REFRESH_COOKIE, newRefreshToken, refreshCookieOptions);
 
-  const { id, email, name, avatarUrl, bio, createdAt } = user;
-  res.json({ accessToken: newAccessToken, user: { id, email, name, avatarUrl, bio, createdAt } });
+  const { id, email, name, avatarUrl, bio, username, hasAgreedToTerms, createdAt } = user;
+  res.json({ accessToken: newAccessToken, user: { id, email, name, avatarUrl, bio, username, hasAgreedToTerms, createdAt } });
 };
 
 export const logout = (_req: Request, res: Response): void => {
@@ -51,6 +53,6 @@ export const logout = (_req: Request, res: Response): void => {
 export const getMe = async (req: Request, res: Response): Promise<void> => {
   const user = await getUserById(req.user!.id);
   if (!user) throw new NotFoundError('User not found');
-  const { id, email, name, avatarUrl, bio, createdAt } = user;
-  res.json({ id, email, name, avatarUrl, bio, createdAt });
+  const { id, email, name, avatarUrl, bio, username, hasAgreedToTerms, createdAt } = user;
+  res.json({ id, email, name, avatarUrl, bio, username, hasAgreedToTerms, createdAt });
 };

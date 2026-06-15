@@ -1,4 +1,4 @@
-import multer from 'multer';
+import multer, { MulterError } from 'multer';
 import { ValidationError } from '@utils/errors';
 import logger from '@utils/logger';
 
@@ -58,11 +58,42 @@ export const avatarUpload = multer({
         ext,
       });
       return cb(
+        new ValidationError(`Unsupported image type ".${ext}". Allowed: jpg, jpeg, png, webp, gif`)
+      );
+    }
+    cb(null, true);
+  },
+});
+
+const ALLOWED_DESCRIPTION_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+const MAX_DESCRIPTION_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export const descriptionImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_DESCRIPTION_IMAGE_BYTES },
+  fileFilter(req, file, cb) {
+    if (rejectTraversal(req, file.originalname)) {
+      return cb(new ValidationError('Invalid filename'));
+    }
+    if (!ALLOWED_DESCRIPTION_IMAGE_MIMES.has(file.mimetype)) {
+      logger.warn('Description image rejected — unsupported MIME type', {
+        ip: (req as any).ip, // eslint-disable-line @typescript-eslint/no-explicit-any
+        filename: file.originalname,
+        mimetype: file.mimetype,
+      });
+      return cb(
         new ValidationError(
-          `Unsupported image type ".${ext}". Allowed: jpg, jpeg, png, webp, gif`
+          `Unsupported image type "${file.mimetype}". Allowed: image/jpeg, image/png, image/webp, image/gif`
         )
       );
     }
     cb(null, true);
   },
 });
+
+export { MulterError };

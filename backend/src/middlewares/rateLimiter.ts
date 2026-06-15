@@ -31,3 +31,4 @@ export const uploadLimiter = createRateLimiter(HOUR_1, 10);
 export const upvoteLimiter = createRateLimiter(MIN_15, 60);
 export const listLimiter = createRateLimiter(MIN_15, 100);
 export const deleteLimiter = createRateLimiter(HOUR_1, 20);
+export const imageUploadLimiter = createRateLimiter(HOUR_1, 20);

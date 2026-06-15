@@ -1,7 +1,13 @@
 import { Request, Response } from 'express';
-import { getMyDatasets, getPublicProfile, updateMyProfile, uploadAvatar, deleteMyAccount } from '@modules/users/users.service';
-import { getMyDatasetsSchema, getUserProfileSchema, updateProfileSchema } from '@modules/users/users.validator';
+import { getMyDatasets, getMyBookmarks, getMyArchivedDatasets, getPublicProfile, updateMyProfile, uploadAvatar, deleteMyAccount, checkUsernameAvailability } from '@modules/users/users.service';
+import { getMyDatasetsSchema, getMyBookmarksSchema, getMyArchivedSchema, getUserProfileSchema, updateProfileSchema, checkUsernameSchema } from '@modules/users/users.validator';
 import { ValidationError } from '@utils/errors';
+
+export const checkUsernameHandler = async (req: Request, res: Response): Promise<void> => {
+  const input = checkUsernameSchema.parse(req.query);
+  const result = await checkUsernameAvailability(input);
+  res.json(result);
+};
 
 export const getMyDatasetsHandler = async (req: Request, res: Response): Promise<void> => {
   const input = getMyDatasetsSchema.parse(req.query);
@@ -9,7 +15,20 @@ export const getMyDatasetsHandler = async (req: Request, res: Response): Promise
   res.json(result);
 };
 
+export const getMyBookmarksHandler = async (req: Request, res: Response): Promise<void> => {
+  const input = getMyBookmarksSchema.parse(req.query);
+  const result = await getMyBookmarks(req.user!.id, input);
+  res.json(result);
+};
+
+export const getMyArchivedDatasetsHandler = async (req: Request, res: Response): Promise<void> => {
+  const input = getMyArchivedSchema.parse(req.query);
+  const result = await getMyArchivedDatasets(req.user!.id, input);
+  res.json(result);
+};
+
 export const getProfileHandler = async (req: Request, res: Response): Promise<void> => {
+  res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
   const input = getUserProfileSchema.parse(req.query);
   const result = await getPublicProfile(req.params.id, input);
   res.json(result);

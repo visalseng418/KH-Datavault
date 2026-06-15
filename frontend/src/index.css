@@ -76,3 +76,56 @@
 ::-webkit-scrollbar-thumb:hover {
   background-color: oklch(0.55 0 0);
 }
+
+/* Tiptap editor + rendered HTML shared prose styles */
+.tiptap-content { outline: none; }
+.tiptap-content p { margin: 0 0 0.5em; line-height: 1.6; }
+.tiptap-content p:last-child { margin-bottom: 0; }
+.tiptap-content h1 { font-size: 1.5em; font-weight: 700; margin: 0.75em 0 0.25em; line-height: 1.2; }
+.tiptap-content h2 { font-size: 1.25em; font-weight: 700; margin: 0.75em 0 0.25em; line-height: 1.2; }
+.tiptap-content h3 { font-size: 1.1em; font-weight: 700; margin: 0.75em 0 0.25em; line-height: 1.2; }
+.tiptap-content strong { font-weight: 700; }
+.tiptap-content em { font-style: italic; }
+.tiptap-content s { text-decoration: line-through; }
+.tiptap-content a { color: #2563eb; text-decoration: underline; }
+.tiptap-content a:hover { color: #1d4ed8; }
+.tiptap-content blockquote { border-left: 3px solid #e2e8f0; padding-left: 1em; color: #64748b; margin: 0.5em 0; }
+.tiptap-content code { background: #f1f5f9; padding: 0.1em 0.35em; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.88em; color: #0f172a; }
+.tiptap-content pre { background: #f1f5f9; border-radius: 6px; padding: 0.75em 1em; margin: 0.5em 0; overflow-x: auto; }
+.tiptap-content pre code { background: none; padding: 0; font-size: 0.875em; }
+.tiptap-content ul { list-style-type: disc; padding-left: 1.5em; margin: 0.5em 0; }
+.tiptap-content ol { list-style-type: decimal; padding-left: 1.5em; margin: 0.5em 0; }
+.tiptap-content li { margin: 0.2em 0; }
+.tiptap-content table { border-collapse: collapse; width: 100%; margin: 0.75em 0; }
+.tiptap-content td, .tiptap-content th { border: 1px solid #e2e8f0; padding: 0.4em 0.75em; text-align: left; }
+.tiptap-content th { background: #f8fafc; font-weight: 600; }
+.tiptap-content iframe { max-width: 100%; border-radius: 6px; margin: 0.5em 0; }
+/* Images */
+.tiptap-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  margin: 0.5em 0;
+}
+/* Loading placeholder shimmer */
+.tiptap-content img[data-upload-id] {
+  width: 100%;
+  height: 80px;
+  object-fit: cover;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e8edf2 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: tiptap-shimmer 1.5s infinite linear;
+}
+@keyframes tiptap-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+/* Placeholder */
+.tiptap-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+  float: left;
+  height: 0;
+}

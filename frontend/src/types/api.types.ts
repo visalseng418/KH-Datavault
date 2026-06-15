@@ -5,6 +5,7 @@ export interface DatasetAuthor {
   name: string;
   avatarUrl: string | null;
   bio: string | null;
+  username: string | null;
 }
 
 export type DatasetCategory =
@@ -33,7 +34,9 @@ export interface Dataset {
   downloadCount: number;
   upvoteCount: number;
   hasUpvoted: boolean;
+  hasBookmarked: boolean;
   isPublic: boolean;
+  archivedAt: string | null;
   author: DatasetAuthor;
   createdAt: string;
   updatedAt: string;
@@ -67,6 +70,8 @@ export interface AuthUser {
   name: string;
   avatarUrl: string | null;
   bio: string | null;
+  username: string | null;
+  hasAgreedToTerms: boolean;
   createdAt: string;
 }
 
@@ -75,6 +80,7 @@ export interface PublicUser {
   name: string;
   avatarUrl: string | null;
   bio: string | null;
+  username: string | null;
   createdAt: string;
 }
 
