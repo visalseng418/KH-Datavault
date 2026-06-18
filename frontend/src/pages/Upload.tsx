@@ -342,7 +342,7 @@ export default function Upload() {
                 <span className="font-medium text-foreground">{selectedVisibility.label}</span>
                 <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="bottom" align="start" avoidCollisions={false} className="min-w-[220px]">
+              <DropdownMenuContent side="bottom" align="start" className="min-w-[220px]">
                 {VISIBILITY_OPTIONS.map(({ value, Icon, label, description }) => (
                   <DropdownMenuItem
                     key={value}
