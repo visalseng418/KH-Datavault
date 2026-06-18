@@ -100,7 +100,7 @@ export default function Datasets() {
 
   const activeFilterCount = [category, format, sort !== 'recent' ? sort : ''].filter(Boolean).length;
 
-  const LIMIT = 12;
+  const LIMIT = 9;
 
   const updateParam = useCallback(
     (key: string, value: string) => {

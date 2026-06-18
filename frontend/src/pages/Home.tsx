@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { datasetsApi } from '@/api/datasets';
 import { DatasetCard, DatasetCardSkeleton } from '@/components/datasets/DatasetCard';
+import { useAuthStore } from '@/store/auth.store';
 import type { Dataset, DatasetStats } from '@/types/api.types';
 
 function useCountUp(target: number, duration = 1400): number {
@@ -67,10 +68,13 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(true);
   const [stats, setStats] = useState<DatasetStats>({ total: 0, categoryCount: 0, formatCount: 0 });
   const navigate = useNavigate();
+  const { isInitialized, user } = useAuthStore();
 
   useEffect(() => { document.title = 'KH DataHub'; }, []);
 
   useEffect(() => {
+    if (!isInitialized) return;
+
     datasetsApi
       .list({ sort: 'popular', limit: 6 })
       .then((res) => setFeatured(res.data))
@@ -78,7 +82,7 @@ export default function Home() {
       .finally(() => setIsLoading(false));
 
     datasetsApi.stats().then(setStats).catch(() => {});
-  }, []);
+  }, [isInitialized, user?.id]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
