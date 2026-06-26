@@ -1,12 +1,16 @@
 # ── Stage 1: build ────────────────────────────────────────────────────────────
+# Build context must be the project root so shared/ is accessible.
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY frontend/package*.json ./
 RUN npm ci
 
-COPY . .
+COPY frontend/ .
+# shared/ is one level up from frontend/ — @shared/* alias resolves to ../shared/
+COPY shared/ /shared/
+
 RUN npm run build
 
 # ── Stage 2: serve with nginx ──────────────────────────────────────────────────
@@ -16,7 +20,7 @@ FROM nginx:alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Custom nginx config (SPA routing + /api proxy)
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 
