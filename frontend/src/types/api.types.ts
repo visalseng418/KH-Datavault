@@ -1,4 +1,5 @@
-export type { FileFormat } from '@shared/types/dataset.types';
+import type { FileFormat } from '@shared/types/dataset.types';
+export type { FileFormat };
 
 export interface DatasetAuthor {
   id: string;
