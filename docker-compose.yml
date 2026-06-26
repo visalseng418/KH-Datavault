@@ -56,7 +56,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: kh-datahub-migrate
-    command: node dist/migrate.js
+    command: node dist/app/src/migrate.js
     env_file: ./backend/.env
     depends_on:
       postgres:
