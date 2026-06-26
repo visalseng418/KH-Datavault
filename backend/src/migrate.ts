@@ -11,7 +11,7 @@ import logger from '@utils/logger';
 
 async function runMigrations(): Promise<void> {
   logger.info('Running database migrations…');
-  await migrate(db, { migrationsFolder: path.join(__dirname, '../drizzle') });
+  await migrate(db, { migrationsFolder: path.join(process.cwd(), 'drizzle') });
   logger.info('Migrations completed successfully');
 }
 
