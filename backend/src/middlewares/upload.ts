@@ -26,7 +26,7 @@ export const upload = multer({
       return cb(new ValidationError('Invalid filename'));
     }
     const ext = file.originalname.split('.').pop()?.toLowerCase() ?? '';
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
+    if (!(ALLOWED_EXTENSIONS as Set<string>).has(ext)) {
       logger.warn('File upload rejected — unsupported extension', {
         ip: (req as any).ip, // eslint-disable-line @typescript-eslint/no-explicit-any
         filename: file.originalname,

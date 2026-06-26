@@ -7,7 +7,8 @@ import { env } from '@config/env';
 import { NotFoundError, ConflictError } from '@utils/errors';
 import logger from '@utils/logger';
 import { getCache, setCache, deleteCacheByPattern, CACHE_KEYS, CACHE_TTL } from '@utils/cache';
-import { type FileFormat, PUBLIC_COLUMNS, AUTHOR_COLUMNS as DATASET_AUTHOR_COLUMNS } from '@modules/datasets/datasets.constants';
+import { PUBLIC_COLUMNS, AUTHOR_COLUMNS as DATASET_AUTHOR_COLUMNS } from '@modules/datasets/datasets.constants';
+import type { FileFormat } from '@shared/types/dataset.types';
 import type { DatasetSummary } from '@modules/datasets/datasets.service';
 import type { GetUserProfileInput, GetMyDatasetsInput, UpdateProfileInput, GetMyBookmarksInput, GetMyArchivedInput, CheckUsernameInput } from '@modules/users/users.validator';
 
