@@ -1,8 +1,7 @@
 import { parse } from 'csv-parse/sync';
 import * as XLSX from 'xlsx';
-import { fileFormatEnum } from '@config/database/schema';
-
-type FileFormat = (typeof fileFormatEnum.enumValues)[number];
+import AdmZip from 'adm-zip';
+import { type FileFormat } from '@shared/types/dataset.types';
 
 export interface PreviewData {
   headers: string[];
@@ -87,7 +86,7 @@ function fromJson(buffer: Buffer): PreviewData {
 }
 
 function fromXlsx(buffer: Buffer): PreviewData {
-  const workbook = XLSX.read(buffer, { type: 'buffer' });
+  const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const all = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { raw: false });
   const headers = all.length > 0 ? Object.keys(all[0]) : [];
@@ -105,16 +104,64 @@ function empty(): PreviewData {
   return { headers: [], rows: [], columnTypes: {}, nullCounts: {}, rowCount: null, columnCount: null };
 }
 
+function fromText(buffer: Buffer): PreviewData {
+  const text = buffer.toString('utf8');
+  const lines = text.split(/\r?\n/);
+  const allLines = lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines;
+  const preview = allLines.slice(0, PREVIEW_ROWS).join('\n');
+  return {
+    headers: ['__raw_text__'],
+    rows: [{ __raw_text__: preview }],
+    columnTypes: { __raw_text__: 'string' },
+    nullCounts: { __raw_text__: 0 },
+    rowCount: allLines.length,
+    columnCount: null,
+  };
+}
+
+function fromZip(buffer: Buffer): PreviewData {
+  const zip = new AdmZip(buffer);
+  const entries = zip.getEntries().filter((e) => !e.isDirectory);
+
+  for (const entry of entries) {
+    const name = entry.entryName.toLowerCase();
+    if (name.endsWith('.csv')) return fromCsv(entry.getData());
+    if (name.endsWith('.json')) return fromJson(entry.getData());
+    if (name.endsWith('.xlsx')) return fromXlsx(entry.getData());
+    if (name.endsWith('.txt')) return fromText(entry.getData());
+  }
+
+  return empty();
+}
+
+const PREVIEWABLE_EXTS: Record<string, FileFormat> = {
+  '.csv': 'csv',
+  '.json': 'json',
+  '.xlsx': 'xlsx',
+  '.txt': 'txt',
+};
+
+export function isPreviewableExt(ext: string): boolean {
+  return ext in PREVIEWABLE_EXTS;
+}
+
+export function parsePreviewByExt(buffer: Buffer, ext: string): PreviewData {
+  const format = PREVIEWABLE_EXTS[ext];
+  if (!format) return empty();
+  return parsePreview(buffer, format);
+}
+
 export function parsePreview(buffer: Buffer, format: FileFormat): PreviewData {
-  switch (format) {
-    case 'csv':
-      return fromCsv(buffer);
-    case 'json':
-      return fromJson(buffer);
-    case 'xlsx':
-      return fromXlsx(buffer);
-    case 'parquet':
-    case 'zip':
-      return empty();
+  try {
+    switch (format) {
+      case 'csv':     return fromCsv(buffer);
+      case 'json':    return fromJson(buffer);
+      case 'xlsx':    return fromXlsx(buffer);
+      case 'zip':     return fromZip(buffer);
+      case 'txt':     return fromText(buffer);
+      case 'parquet': return empty();
+    }
+  } catch {
+    return empty();
   }
 }

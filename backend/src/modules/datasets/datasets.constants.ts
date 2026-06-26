@@ -1,6 +1,5 @@
-import { datasets, users, fileFormatEnum } from '@config/database/schema';
-
-export type FileFormat = (typeof fileFormatEnum.enumValues)[number];
+import { datasets, users } from '@config/database/schema';
+import { type FileFormat } from '@shared/types/dataset.types';
 
 export const CONTENT_TYPES: Record<FileFormat, string> = {
   csv: 'text/csv',
@@ -8,6 +7,7 @@ export const CONTENT_TYPES: Record<FileFormat, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   parquet: 'application/octet-stream',
   zip: 'application/zip',
+  txt: 'text/plain',
 };
 
 // Columns safe to send to the client — never expose fileKey or searchVector.

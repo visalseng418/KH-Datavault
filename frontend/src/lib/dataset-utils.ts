@@ -6,7 +6,12 @@ export const CATEGORY_COLORS: Record<string, string> = {
   population: 'bg-violet-50 text-violet-700 border-violet-200',
   infrastructure: 'bg-slate-50 text-slate-700 border-slate-200',
   agriculture: 'bg-lime-50 text-lime-700 border-lime-200',
-  other: 'bg-gray-50 text-gray-700 border-gray-200',
+  technology: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  business: 'bg-orange-50 text-orange-700 border-orange-200',
+  tourism: 'bg-teal-50 text-teal-700 border-teal-200',
+  energy: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+  labor: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  governance: 'bg-purple-50 text-purple-700 border-purple-200',
 };
 
 export function formatFileSize(bytes: number): string {

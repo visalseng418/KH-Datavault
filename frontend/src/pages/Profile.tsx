@@ -1,22 +1,36 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
-import { Calendar, ChevronLeft, ChevronRight, LayoutDashboard } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, ChevronDown, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DatasetCard, DatasetCardSkeleton } from '@/components/datasets/DatasetCard';
 import { UserAvatar } from '@/components/UserAvatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { usersApi } from '@/api/users';
 import { useAuthStore } from '@/store/auth.store';
 import type { UserProfile } from '@/types/api.types';
 
 const LIMIT = 12;
 
+const SORT_OPTIONS = [
+  { value: 'recent',    label: 'Recently Created' },
+  { value: 'downloads', label: 'Most downloaded' },
+  { value: 'upvotes',   label: 'Most upvoted' },
+] as const;
+
+type SortOption = (typeof SORT_OPTIONS)[number]['value'];
+
 function ProfileSkeleton() {
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <div className="mb-8 flex items-start gap-5">
-        <Skeleton className="size-16 shrink-0 rounded-full" />
+        <Skeleton className="size-24 shrink-0 rounded-full" />
         <div className="flex-1 space-y-2 pt-1">
           <Skeleton className="h-6 w-40" />
           <Skeleton className="h-4 w-64" />
@@ -40,6 +54,8 @@ export default function Profile() {
 
   const { user: me } = useAuthStore();
 
+  const sort = (searchParams.get('sort') ?? 'recent') as SortOption;
+
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -50,7 +66,7 @@ export default function Profile() {
     setNotFound(false);
     document.title = 'Loading... | KH DataHub';
     usersApi
-      .getProfile(username, page, LIMIT)
+      .getProfile(username, page, LIMIT, sort)
       .then((data) => {
         setProfile(data);
         document.title = `${data.user.name} | KH DataHub`;
@@ -64,7 +80,7 @@ export default function Profile() {
         document.title = 'User Not Found | KH DataHub';
       })
       .finally(() => setIsLoading(false));
-  }, [username, page]);
+  }, [username, page, sort]);
 
   const goToPage = (p: number) => {
     setSearchParams((prev) => {
@@ -73,6 +89,15 @@ export default function Profile() {
       return next;
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const setSort = (s: SortOption) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('sort', s);
+      next.set('page', '1');
+      return next;
+    });
   };
 
   if (isLoading) return <ProfileSkeleton />;
@@ -102,11 +127,11 @@ export default function Profile() {
   });
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       {/* Profile header */}
       <div className="mb-8 flex items-start justify-between gap-4">
         <div className="flex items-start gap-5">
-          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} className="size-16 shrink-0 ring-2 ring-border" />
+          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} className="size-24 shrink-0 ring-2 ring-border" />
           <div>
             <h1 className="text-xl font-semibold text-foreground">{user.name}</h1>
             {user.bio && (
@@ -132,7 +157,7 @@ export default function Profile() {
       <Separator className="mb-8" />
 
       {/* Datasets section */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-foreground">
             Datasets by {user.name}
@@ -141,6 +166,23 @@ export default function Profile() {
             {datasets.total} public dataset{datasets.total !== 1 ? 's' : ''}
           </p>
         </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-input px-3 text-sm text-foreground transition-colors hover:bg-accent focus:outline-none">
+            {SORT_OPTIONS.find((o) => o.value === sort)?.label ?? 'Recently Created'}
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-[160px] p-1">
+            {SORT_OPTIONS.map((o) => (
+              <DropdownMenuItem
+                key={o.value}
+                onClick={() => setSort(o.value)}
+                className={`rounded-md px-3 py-2 text-sm cursor-pointer ${sort === o.value ? 'bg-accent text-foreground' : 'text-foreground'}`}
+              >
+                {o.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {datasets.data.length === 0 ? (

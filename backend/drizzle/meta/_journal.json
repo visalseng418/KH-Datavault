@@ -50,6 +50,20 @@
       "when": 1780300000000,
       "tag": "0006_add_username_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1782366627503,
+      "tag": "0007_blue_ink",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1782452747308,
+      "tag": "0008_add_txt_format",
+      "breakpoints": true
     }
   ]
 }

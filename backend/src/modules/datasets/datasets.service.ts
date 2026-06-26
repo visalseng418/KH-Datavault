@@ -3,14 +3,17 @@ import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '@config/database/db';
 import { datasets, datasetPreviews, datasetVersions, downloads, upvotes, bookmarks, users, fileFormatEnum } from '@config/database/schema';
 import type { DatasetRow, DatasetVersionRow } from '@config/database/schema';
-import { uploadFile, deleteFile, getPresignedUrl } from '@config/r2';
+import { uploadFile, deleteFile, getPresignedUrl, downloadFileBuffer } from '@config/r2';
 import { env } from '@config/env';
 import { generateUniqueSlug } from '@utils/slugify';
 import { NotFoundError, ValidationError, ForbiddenError } from '@utils/errors';
 import logger from '@utils/logger';
-import { parsePreview } from '@modules/datasets/datasets.preview';
+import AdmZip from 'adm-zip';
+import * as path from 'path';
+import { parsePreview, parsePreviewByExt, isPreviewableExt } from '@modules/datasets/datasets.preview';
 import type { CreateDatasetInput, ListDatasetsInput, UpdateDatasetInput, AddVersionInput } from '@modules/datasets/datasets.validator';
 import { type FileFormat, CONTENT_TYPES, PUBLIC_COLUMNS, AUTHOR_COLUMNS, SYSTEM_TAGS } from '@modules/datasets/datasets.constants';
+import { DATASET_CATEGORIES } from '@shared/types/dataset.types';
 import { getDatasetById, assertOwner, getDatasetVersion, getDatasetVersionsByDatasetId } from '@modules/datasets/datasets.repository';
 import { getCache, setCache, deleteCache, deleteCacheByPattern, CACHE_KEYS, CACHE_TTL } from '@utils/cache';
 import { addDatasetToSuggestions, removeDatasetFromSuggestions } from '@modules/datasets/datasets.suggestions';
@@ -124,17 +127,16 @@ export async function getDatasetStats(): Promise<{
   );
   if (cached) return cached;
 
-  // formatCount comes from the enum — it's a platform capability, not a DB aggregate.
+  // categoryCount and formatCount come from the shared constants — platform capabilities, not DB aggregates.
   const [result] = await db
     .select({
       total: sql<number>`count(*) filter (where ${datasets.isPublic} = true)::int`,
-      categoryCount: sql<number>`count(distinct ${datasets.category})::int`,
     })
     .from(datasets);
 
   const stats = {
     total: result?.total ?? 0,
-    categoryCount: result?.categoryCount ?? 0,
+    categoryCount: DATASET_CATEGORIES.length,
     formatCount: fileFormatEnum.enumValues.length,
   };
 
@@ -165,7 +167,8 @@ function normalizeListInputKey(input: ListDatasetsInput): string {
 export async function listDatasets(input: ListDatasetsInput, userId?: string): Promise<ListDatasetsResult> {
   // Only cache anonymous requests — authenticated responses include per-user
   // hasUpvoted / hasBookmarked fields that vary by user.
-  if (!userId) {
+  // Skip cache for popular sort — download counts change on every download.
+  if (!userId && input.sort !== 'popular') {
     const cacheKey = CACHE_KEYS.DATASET_LIST(normalizeListInputKey(input));
     const cached = await getCache<ListDatasetsResult>(cacheKey);
     if (cached) return cached;
@@ -263,7 +266,7 @@ export async function listDatasets(input: ListDatasetsInput, userId?: string): P
     totalPages: Math.ceil(total / limit),
   };
 
-  if (!userId) {
+  if (!userId && input.sort !== 'popular') {
     const cacheKey = CACHE_KEYS.DATASET_LIST(normalizeListInputKey(input));
     await setCache(cacheKey, result, CACHE_TTL.DATASET_LIST);
   }
@@ -454,6 +457,8 @@ export async function downloadDataset(
       .set({ downloadCount: sql`${datasets.downloadCount} + 1` })
       .where(eq(datasets.id, datasetId)),
   ]);
+
+  deleteCacheByPattern('datasets:list:*');
 
   logger.info('Dataset downloaded', { datasetId, userId: userId ?? 'guest', version: version ?? 'latest' });
   return { url, fileName };
@@ -804,4 +809,54 @@ export async function getPopularTags(): Promise<{ tags: { tag: string; count: nu
   await setCache(CACHE_KEYS.POPULAR_TAGS, merged, CACHE_TTL.POPULAR_TAGS);
 
   return { tags: merged };
+}
+
+// --- ZIP entries ---------------------------------------------------------------
+
+export interface ZipEntry {
+  name: string;
+  size: number;
+  previewable: boolean;
+}
+
+async function fetchZipBuffer(datasetId: string, userId?: string): Promise<Buffer> {
+  const [row] = await db
+    .select({ fileKey: datasets.fileKey, isPublic: datasets.isPublic, userId: datasets.userId, fileFormat: datasets.fileFormat })
+    .from(datasets)
+    .where(eq(datasets.id, datasetId));
+
+  if (!row) throw new NotFoundError('Dataset not found');
+  if (!row.isPublic && row.userId !== userId) throw new NotFoundError('Dataset not found');
+  if (row.fileFormat !== 'zip') throw new ValidationError('Dataset is not a ZIP file');
+
+  return downloadFileBuffer(env.R2_DATA_BUCKET, row.fileKey);
+}
+
+export async function getZipEntries(datasetId: string, userId?: string): Promise<{ entries: ZipEntry[] }> {
+  const buffer = await fetchZipBuffer(datasetId, userId);
+  const zip = new AdmZip(buffer);
+
+  const entries = zip
+    .getEntries()
+    .filter((e) => !e.isDirectory)
+    .map((e) => ({
+      name: e.entryName,
+      size: e.header.size,
+      previewable: isPreviewableExt(path.extname(e.entryName).toLowerCase()),
+    }));
+
+  return { entries };
+}
+
+export async function getZipEntryPreview(datasetId: string, entryName: string, userId?: string) {
+  const buffer = await fetchZipBuffer(datasetId, userId);
+  const zip = new AdmZip(buffer);
+  const entry = zip.getEntry(entryName);
+
+  if (!entry || entry.isDirectory) throw new NotFoundError('Entry not found in ZIP');
+
+  const ext = path.extname(entryName).toLowerCase();
+  if (!isPreviewableExt(ext)) throw new ValidationError('File format not previewable');
+
+  return parsePreviewByExt(entry.getData(), ext);
 }

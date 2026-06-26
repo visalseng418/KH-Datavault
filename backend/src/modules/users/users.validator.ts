@@ -1,10 +1,7 @@
 import { z } from 'zod';
+import { DATASET_CATEGORIES, FILE_FORMATS } from '@shared/types/dataset.types';
 
-const CATEGORIES = [
-  'economics', 'health', 'education', 'environment',
-  'population', 'infrastructure', 'agriculture', 'other',
-] as const;
-const FILE_FORMATS = ['csv', 'json', 'xlsx', 'parquet', 'zip'] as const;
+const CATEGORIES = DATASET_CATEGORIES;
 const SORT_OPTIONS = ['recent', 'downloads', 'upvotes'] as const;
 
 const USERNAME_REGEX = /^[a-z0-9_-]+$/;
@@ -24,6 +21,7 @@ export type CheckUsernameInput = z.infer<typeof checkUsernameSchema>;
 export const getUserProfileSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  sort: z.enum(SORT_OPTIONS).default('recent'),
 });
 
 export type GetUserProfileInput = z.infer<typeof getUserProfileSchema>;

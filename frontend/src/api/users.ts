@@ -2,9 +2,9 @@ import client from '@/api/client';
 import type { UserProfile, AuthUser, DashboardData, Dataset, PaginatedResponse } from '@/types/api.types';
 
 export const usersApi = {
-  getProfile: (identifier: string, page = 1, limit = 12) =>
+  getProfile: (identifier: string, page = 1, limit = 12, sort = 'recent') =>
     client
-      .get<UserProfile>(`/users/${identifier}`, { params: { page, limit } })
+      .get<UserProfile>(`/users/${identifier}`, { params: { page, limit, sort } })
       .then((r) => r.data),
 
   myDatasets: (

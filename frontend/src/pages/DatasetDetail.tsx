@@ -23,7 +23,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UserAvatar } from '@/components/UserAvatar';
-import { datasetsApi } from '@/api/datasets';
+import { datasetsApi, type ZipEntry } from '@/api/datasets';
 import { pushRecentlyViewed } from '@/lib/recent-storage';
 import { useUpvote } from '@/hooks/useUpvote';
 import { useBookmark } from '@/hooks/useBookmark';
@@ -33,6 +33,12 @@ import { DataPreviewColumnTab } from '@/components/datasets/DataPreviewColumnTab
 import { darkToast } from '@/components/ui/dark-toast';
 import { DescriptionEditor } from '@/components/datasets/DescriptionEditor';
 import { TagDrawer } from '@/components/ui/TagDrawer';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
 import DOMPurify from 'dompurify';
 import type { DatasetDetail, DatasetAuthor } from '@/types/api.types';
 
@@ -138,19 +144,68 @@ function DataPreviewSection({
   dataset: DatasetDetail;
   onDownload: () => void;
 }) {
-  const preview = dataset.preview;
-  const allHeaders = preview?.headers ?? [];
+  const isZip = dataset.fileFormat === 'zip';
+
+  // ZIP-specific state
+  const [zipEntries, setZipEntries] = useState<ZipEntry[] | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState<string | null>(null);
+  const [entryPreview, setEntryPreview] = useState<typeof dataset.preview>(null);
+  const [entryLoading, setEntryLoading] = useState(false);
+  const entryCache = useRef<Map<string, typeof dataset.preview>>(new Map());
+
+  // Load ZIP entry list on mount
+  useEffect(() => {
+    if (!isZip) return;
+    datasetsApi.zipEntries(dataset.id).then(({ entries }) => {
+      setZipEntries(entries);
+      // Seed cache with the stored preview for the first previewable entry
+      const first = entries.find((e) => e.previewable);
+      if (first && dataset.preview?.headers.length) {
+        entryCache.current.set(first.name, dataset.preview);
+      }
+      if (first) setSelectedEntry(first.name);
+    }).catch(() => setZipEntries([]));
+  }, [dataset.id, isZip]);
+
+  // When user switches entry, serve from cache or fetch once
+  useEffect(() => {
+    if (!isZip || !selectedEntry) return;
+    const cached = entryCache.current.get(selectedEntry);
+    if (cached) {
+      setEntryPreview(cached);
+      return;
+    }
+    setEntryLoading(true);
+    setEntryPreview(null);
+    datasetsApi
+      .zipPreview(dataset.id, selectedEntry)
+      .then((data) => {
+        entryCache.current.set(selectedEntry, data);
+        setEntryPreview(data);
+      })
+      .catch(() => setEntryPreview(null))
+      .finally(() => setEntryLoading(false));
+  }, [dataset.id, selectedEntry, isZip]);
+
+  // Which preview to render
+  const activePreview = isZip ? entryPreview : dataset.preview;
+  const allHeaders = activePreview?.headers ?? [];
 
   const [activeTab, setActiveTab] = useState<'compact' | 'column'>('compact');
-  const [visibleColumns, setVisibleColumns] = useState<string[]>(() =>
-    allHeaders.slice(0, Math.min(10, allHeaders.length)),
-  );
+  const [visibleColumns, setVisibleColumns] = useState<string[]>([]);
   const [columnSelectorOpen, setColumnSelectorOpen] = useState(false);
   const [draftColumns, setDraftColumns] = useState<string[]>([]);
   const [columnSearch, setColumnSearch] = useState('');
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const selectorRef = useRef<HTMLDivElement>(null);
+
+  // Reset column selection when preview changes
+  useEffect(() => {
+    setVisibleColumns(allHeaders.slice(0, Math.min(10, allHeaders.length)));
+    setSortColumn(null);
+    setSortDirection('asc');
+  }, [activePreview]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -177,15 +232,28 @@ function DataPreviewSection({
     return () => { document.body.style.overflow = ''; };
   }, [isFullscreen]);
 
-  if (!preview) {
-    return (
-      <div className="flex items-center justify-center rounded-lg border border-[#e2e8f0] py-12 text-sm text-[#64748b]">
-        Preview not available for {dataset.fileFormat.toUpperCase()} files
-      </div>
-    );
+  // For non-ZIP: check stored preview
+  if (!isZip) {
+    const hasData = activePreview && activePreview.headers.length > 0;
+    if (!hasData) {
+      return (
+        <div className="flex items-center justify-center rounded-lg border border-[#e2e8f0] py-12 text-sm text-[#64748b]">
+          Preview not available for {dataset.fileFormat.toUpperCase()} files
+        </div>
+      );
+    }
   }
 
-  const { headers, rows, columnTypes, nullCounts } = preview;
+  const { headers = [], rows = [], columnTypes = {}, nullCounts = {} } = activePreview ?? {};
+
+  // Detect raw text view: new sentinel format OR old line/content format for .txt entries
+  const isNewRawText = headers[0] === '__raw_text__';
+  const isOldRawText = headers[0] === 'line' && headers[1] === 'content' &&
+    (dataset.fileFormat === 'txt' || selectedEntry?.toLowerCase().endsWith('.txt'));
+  const isRawText = isNewRawText || isOldRawText;
+  const rawTextContent = isNewRawText
+    ? (rows[0]?.['__raw_text__'] as string ?? '')
+    : rows.map((r) => String(r['content'] ?? '')).join('\n');
 
   const sortedRows = sortColumn
     ? [...rows].sort((a, b) => {
@@ -250,11 +318,47 @@ function DataPreviewSection({
       {/* ── Header ── */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate font-mono font-bold text-[#0f172a]">
-            {dataset.fileName}
-          </span>
+          {isZip && zipEntries !== null && zipEntries.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex min-w-0 cursor-pointer items-center gap-1 font-mono font-bold text-[#0f172a] outline-none">
+                <span className="truncate">
+                  {selectedEntry
+                    ? (selectedEntry.split('/').pop() ?? selectedEntry)
+                    : zipEntries[0]?.name.split('/').pop()}
+                </span>
+                <ChevronDown className="size-3.5 shrink-0 text-[#64748b]" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-56">
+                {zipEntries.map((entry) => {
+                  const baseName = entry.name.split('/').pop() ?? entry.name;
+                  const isSelected = selectedEntry === entry.name;
+                  return (
+                    <DropdownMenuItem
+                      key={entry.name}
+                      disabled={!entry.previewable}
+                      onClick={() => entry.previewable && setSelectedEntry(entry.name)}
+                      className={`font-mono text-sm py-1.5 ${isSelected ? 'font-semibold text-[#0f172a]' : ''}`}
+                    >
+                      {baseName}
+                      {!entry.previewable && (
+                        <span className="ml-auto text-[#94a3b8]">(no preview)</span>
+                      )}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : isZip && zipEntries === null ? (
+            <div className="h-5 w-48 animate-pulse rounded bg-[#f1f5f9]" />
+          ) : (
+            <span className="truncate font-mono font-bold text-[#0f172a]">
+              {dataset.fileName}
+            </span>
+          )}
           <span className="shrink-0 text-sm text-[#94a3b8]">
-            ({formatFileSize(dataset.fileSize)})
+            ({isZip && selectedEntry
+              ? formatFileSize(zipEntries?.find((e) => e.name === selectedEntry)?.size ?? 0)
+              : formatFileSize(dataset.fileSize)})
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -276,7 +380,7 @@ function DataPreviewSection({
       </div>
 
       {/* ── Tab bar + column selector ── */}
-      <div className="flex shrink-0 items-center justify-between border-b border-[#e2e8f0] px-5">
+      {!isRawText && <div className="flex shrink-0 items-center justify-between border-b border-[#e2e8f0] px-5">
         <div className="flex">
           {tabs.map((tab) => (
             <button
@@ -378,11 +482,27 @@ function DataPreviewSection({
               </div>
             )}
           </div>
-      </div>
+      </div>}
 
       {/* ── Content ── */}
       <div className={isFullscreen ? 'flex flex-1 flex-col overflow-hidden' : 'overflow-hidden rounded-b-lg'}>
-        {activeTab === 'column' ? (
+        {entryLoading ? (
+          <div className="flex items-center justify-center py-16 text-sm text-[#64748b]">
+            Loading preview…
+          </div>
+        ) : !activePreview || headers.length === 0 ? (
+          <div className="flex items-center justify-center py-16 text-sm text-[#64748b]">
+            {isZip && selectedEntry
+              ? 'Preview not available for this file type'
+              : `Preview not available for ${dataset.fileFormat.toUpperCase()} files`}
+          </div>
+        ) : isRawText ? (
+          <div className={`overflow-auto ${isFullscreen ? 'flex-1' : 'max-h-[520px]'}`}>
+            <pre className="px-6 py-5 font-mono text-xs leading-relaxed text-[#0f172a] whitespace-pre-wrap break-words">
+              {rawTextContent}
+            </pre>
+          </div>
+        ) : activeTab === 'column' ? (
           <DataPreviewColumnTab
             headers={visibleColumns}
             rows={rows}
@@ -527,6 +647,9 @@ export default function DatasetDetailPage() {
   const [isArchiving, setIsArchiving] = useState(false);
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [showTagDrawer, setShowTagDrawer] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [isSavingTitle, setIsSavingTitle] = useState(false);
 
   const { upvoted, count: upvoteCount, toggleUpvote, isPending: isUpvotePending } = useUpvote(
     dataset?.id ?? '',
@@ -606,6 +729,21 @@ export default function DatasetDetailPage() {
     }
   };
 
+  const handleSaveTitle = async () => {
+    if (!dataset || !titleDraft.trim() || isSavingTitle) return;
+    setIsSavingTitle(true);
+    try {
+      const updated = await datasetsApi.update(dataset.id, { title: titleDraft.trim() });
+      setDataset((d) => d ? { ...d, title: updated.title, slug: updated.slug } : d);
+      document.title = `${updated.title} | KH DataHub`;
+      setIsEditingTitle(false);
+    } catch {
+      darkToast('Failed to update title');
+    } finally {
+      setIsSavingTitle(false);
+    }
+  };
+
   if (isLoading) return <DetailSkeleton />;
 
   if (notFound || !dataset) {
@@ -660,17 +798,52 @@ export default function DatasetDetailPage() {
           </div>
 
           {/* Title + edit button */}
-          <div className="mb-4 flex items-start gap-3">
-            <h1 className="text-4xl font-bold leading-tight tracking-tight text-[#0f172a]">
-              {dataset.title}
-            </h1>
-            {isOwner && (
-              <Link to={`/datasets/${dataset.slug}/edit`} className="mt-2 shrink-0">
-                <Button variant="outline" size="sm" className="gap-1.5">
-                  <Pencil className="size-3.5" />
-                  Edit
-                </Button>
-              </Link>
+          <div className="mb-4">
+            {isEditingTitle ? (
+              <div className="flex flex-col gap-2">
+                <input
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setIsEditingTitle(false);
+                    if (e.key === 'Enter' && !isSavingTitle) handleSaveTitle();
+                  }}
+                  className="w-full rounded-lg border border-[#cbd5e1] px-3 py-2 text-2xl font-bold text-[#0f172a] outline-none focus:border-[#cbd5e1]"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    onClick={() => setIsEditingTitle(false)}
+                    className="px-4 py-1.5 text-xs font-medium text-[#64748b] transition-colors hover:text-[#0f172a]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveTitle}
+                    disabled={isSavingTitle || !titleDraft.trim()}
+                    className="rounded-full bg-[#0f172a] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1e293b] disabled:opacity-50"
+                  >
+                    {isSavingTitle ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-start gap-3">
+                <h1 className="text-4xl font-bold leading-tight tracking-tight text-[#0f172a]">
+                  {dataset.title}
+                </h1>
+                {isOwner && (
+                  <button
+                    onClick={() => { setTitleDraft(dataset.title); setIsEditingTitle(true); }}
+                    className="mt-2 shrink-0"
+                  >
+                    <Button variant="outline" size="sm" className="gap-1.5">
+                      <Pencil className="size-3.5" />
+                      Edit
+                    </Button>
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

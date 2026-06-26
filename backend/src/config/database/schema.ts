@@ -1,4 +1,5 @@
 import { relations } from 'drizzle-orm';
+import { DATASET_CATEGORIES, FILE_FORMATS } from '@shared/types/dataset.types';
 import {
   bigint,
   boolean,
@@ -28,18 +29,9 @@ const tsvector = customType<{ data: string }>({
 
 // --- Enums -----------------------------------------------------------------
 
-export const datasetCategoryEnum = pgEnum('dataset_category', [
-  'economics',
-  'health',
-  'education',
-  'environment',
-  'population',
-  'infrastructure',
-  'agriculture',
-  'other',
-]);
+export const datasetCategoryEnum = pgEnum('dataset_category', DATASET_CATEGORIES);
 
-export const fileFormatEnum = pgEnum('file_format', ['csv', 'json', 'xlsx', 'parquet', 'zip']);
+export const fileFormatEnum = pgEnum('file_format', FILE_FORMATS);
 
 // --- Tables ----------------------------------------------------------------
 

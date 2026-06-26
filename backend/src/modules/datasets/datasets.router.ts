@@ -21,6 +21,8 @@ import {
   getPopularTagsHandler,
   getPopularCategoriesHandler,
   getSuggestionsHandler,
+  getZipEntriesHandler,
+  getZipEntryPreviewHandler,
 } from '@modules/datasets/datasets.controller';
 import {
   listLimiter,
@@ -42,6 +44,8 @@ router.get('/tags/popular', asyncHandler(getPopularTagsHandler));
 router.get('/categories/popular', asyncHandler(getPopularCategoriesHandler));
 router.get('/:id/download', downloadLimiter, optionalAuth, asyncHandler(downloadDatasetHandler));
 router.get('/:id/versions', listLimiter, optionalAuth, asyncHandler(getDatasetVersionsHandler));
+router.get('/:id/zip-entries', listLimiter, optionalAuth, asyncHandler(getZipEntriesHandler));
+router.get('/:id/zip-preview', listLimiter, optionalAuth, asyncHandler(getZipEntryPreviewHandler));
 router.get('/:slug', listLimiter, optionalAuth, asyncHandler(getDatasetDetailHandler));
 
 // Auth required

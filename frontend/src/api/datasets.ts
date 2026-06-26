@@ -1,5 +1,11 @@
 import client from '@/api/client';
-import type { Dataset, DatasetDetail, DatasetStats, PaginatedResponse } from '@/types/api.types';
+import type { Dataset, DatasetDetail, DatasetStats, PaginatedResponse, DatasetPreview } from '@/types/api.types';
+
+export interface ZipEntry {
+  name: string;
+  size: number;
+  previewable: boolean;
+}
 
 export interface ListDatasetsParams {
   search?: string;
@@ -24,7 +30,7 @@ export const datasetsApi = {
   download: (id: string) =>
     client.get<{ url: string; fileName: string }>(`/datasets/${id}/download`).then((r) => r.data),
 
-  upload: (form: FormData, onProgress?: (pct: number) => void) =>
+  upload: (form: FormData, onProgress?: (pct: number) => void, signal?: AbortSignal) =>
     client.post<Dataset>('/datasets', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress: (e) => {
@@ -32,6 +38,7 @@ export const datasetsApi = {
           onProgress(Math.round((e.loaded * 100) / e.total));
         }
       },
+      signal,
     }).then((r) => r.data),
 
   upvote: (id: string) =>
@@ -74,4 +81,12 @@ export const datasetsApi = {
       .then((r) => r.data),
 
   remove: (id: string) => client.delete(`/datasets/${id}`),
+
+  zipEntries: (id: string) =>
+    client.get<{ entries: ZipEntry[] }>(`/datasets/${id}/zip-entries`).then((r) => r.data),
+
+  zipPreview: (id: string, entry: string) =>
+    client
+      .get<DatasetPreview>(`/datasets/${id}/zip-preview`, { params: { entry } })
+      .then((r) => r.data),
 };

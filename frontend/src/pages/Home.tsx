@@ -48,7 +48,7 @@ function StatsStrip({ stats }: { stats: DatasetStats }) {
 
   return (
     <section className="border-t border-border bg-muted/40">
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         <dl className="grid grid-cols-3 gap-4 text-center">
           {items.map(({ label, value }) => (
             <div key={label}>
@@ -97,7 +97,7 @@ export default function Home() {
     <div>
       {/* Hero */}
       <section className="border-b border-border bg-white">
-        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28 text-center">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 text-center">
           <div className="mx-auto max-w-2xl">
             <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs text-muted-foreground">
               <Database className="size-3" />
@@ -127,7 +127,7 @@ export default function Home() {
       </section>
 
       {/* Featured datasets */}
-      <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-foreground">Popular datasets</h2>
@@ -149,6 +149,24 @@ export default function Home() {
 
       {/* Stats strip */}
       <StatsStrip stats={stats} />
+
+      {/* Footer */}
+      <footer className="border-t border-border bg-[#f9fafb]">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <p className="text-sm font-bold text-foreground">KH DataHub</p>
+              <p className="text-xs text-muted-foreground">© 2026 KH DataHub. All rights reserved.</p>
+            </div>
+            <nav className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-muted-foreground">
+              <a href="#" className="underline underline-offset-2 hover:text-foreground transition-colors">Privacy Policy</a>
+              <a href="#" className="underline underline-offset-2 hover:text-foreground transition-colors">Terms of Service</a>
+              <a href="#" className="underline underline-offset-2 hover:text-foreground transition-colors">Documentation</a>
+              <a href="#" className="underline underline-offset-2 hover:text-foreground transition-colors">Support</a>
+            </nav>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -1,17 +1,8 @@
 import { z } from 'zod';
+import { DATASET_CATEGORIES, FILE_FORMATS } from '@shared/types/dataset.types';
 
-const CATEGORIES = [
-  'economics',
-  'health',
-  'education',
-  'environment',
-  'population',
-  'infrastructure',
-  'agriculture',
-  'other',
-] as const;
-
-const FORMATS = ['csv', 'json', 'xlsx', 'parquet', 'zip'] as const;
+const CATEGORIES = DATASET_CATEGORIES;
+const FORMATS = FILE_FORMATS;
 
 const SORT_OPTIONS = ['recent', 'popular', 'relevance'] as const;
 
@@ -92,6 +83,14 @@ export const downloadVersionSchema = z.object({
 });
 
 export type DownloadVersionInput = z.infer<typeof downloadVersionSchema>;
+
+// --- GET /api/datasets/:id/zip-preview -------------------------------------------
+
+export const zipPreviewSchema = z.object({
+  entry: z.string().min(1).max(500),
+});
+
+export type ZipPreviewInput = z.infer<typeof zipPreviewSchema>;
 
 // --- GET /api/datasets/suggest ---------------------------------------------------
 

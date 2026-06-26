@@ -176,7 +176,6 @@ export async function getMyBookmarks(
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function getPublicProfile(identifier: string, input: GetUserProfileInput) {
-  const { page, limit } = input;
 
   // Resolve identifier to user — supports both UUID (legacy) and username (preferred).
   const [user] = await db
@@ -193,12 +192,19 @@ export async function getPublicProfile(identifier: string, input: GetUserProfile
 
   if (!user) throw new NotFoundError('User not found');
 
+  const { page, limit, sort } = input;
+
   // Cache by canonical user ID so invalidation on profile update always works.
-  const cacheKey = `${CACHE_KEYS.USER_PROFILE(user.id)}:${page}:${limit}`;
+  const cacheKey = `${CACHE_KEYS.USER_PROFILE(user.id)}:${page}:${limit}:${sort}`;
   const cached = await getCache(cacheKey);
   if (cached) return cached;
 
   const where = and(eq(datasets.userId, user.id), eq(datasets.isPublic, true));
+
+  const orderBy =
+    sort === 'downloads' ? desc(datasets.downloadCount) :
+    sort === 'upvotes'   ? desc(datasets.upvoteCount) :
+                           desc(datasets.createdAt);
 
   const [countResult, rows] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` }).from(datasets).where(where),
@@ -207,7 +213,7 @@ export async function getPublicProfile(identifier: string, input: GetUserProfile
       .from(datasets)
       .innerJoin(users, eq(datasets.userId, users.id))
       .where(where)
-      .orderBy(desc(datasets.createdAt))
+      .orderBy(orderBy)
       .limit(limit)
       .offset((page - 1) * limit),
   ]);

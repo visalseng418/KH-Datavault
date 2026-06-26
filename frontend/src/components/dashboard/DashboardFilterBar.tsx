@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { DATASET_CATEGORIES, FILE_FORMATS } from '@shared/types/dataset.types';
 import { Search, Tag, X, ChevronDown } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -12,12 +13,9 @@ import { cn } from '@/lib/utils';
 
 // ── Shared option types ────────────────────────────────────────────────────────
 
-const CATEGORIES = [
-  'economics', 'health', 'education', 'environment',
-  'population', 'infrastructure', 'agriculture', 'other',
-] as const;
+const CATEGORIES = DATASET_CATEGORIES;
 
-const FORMATS = ['csv', 'json', 'xlsx', 'parquet', 'zip'] as const;
+const FORMATS = FILE_FORMATS;
 
 const SORT_OPTIONS = [
   { value: 'recent', label: 'Most recent' },

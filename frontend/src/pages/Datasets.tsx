@@ -6,13 +6,10 @@ import { DatasetCard, DatasetCardSkeleton } from '@/components/datasets/DatasetC
 import { datasetsApi } from '@/api/datasets';
 import { pushRecentQuery } from '@/lib/recent-storage';
 import type { Dataset } from '@/types/api.types';
+import { DATASET_CATEGORIES, FILE_FORMATS } from '@shared/types/dataset.types';
 
-const CATEGORIES = [
-  'economics', 'health', 'education', 'environment',
-  'population', 'infrastructure', 'agriculture', 'other',
-] as const;
-
-const FORMATS = ['csv', 'json', 'xlsx', 'parquet', 'zip'] as const;
+const CATEGORIES = DATASET_CATEGORIES;
+const FORMATS = FILE_FORMATS;
 
 const SORT_OPTIONS = [
   { value: 'recent', label: 'Most recent' },
@@ -335,6 +332,7 @@ export default function Datasets() {
       </div>
 
       {/* Quick-filter category chips — driven by /api/datasets/categories/popular */}
+      <div className="mb-2 text-xs font-medium text-muted-foreground">Popular categories</div>
       <div className="mb-6 flex flex-wrap gap-2">
         <button
           type="button"

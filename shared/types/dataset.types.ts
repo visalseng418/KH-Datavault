@@ -1,14 +1,24 @@
-export type FileFormat = 'csv' | 'json' | 'xlsx' | 'parquet' | 'zip';
+export const FILE_FORMATS = ['csv', 'json', 'xlsx', 'parquet', 'zip', 'txt'] as const;
 
-export type DatasetCategory =
-  | 'economics'
-  | 'health'
-  | 'education'
-  | 'environment'
-  | 'population'
-  | 'infrastructure'
-  | 'agriculture'
-  | 'other';
+export type FileFormat = (typeof FILE_FORMATS)[number];
+
+export const DATASET_CATEGORIES = [
+  'economics',
+  'health',
+  'education',
+  'environment',
+  'population',
+  'infrastructure',
+  'agriculture',
+  'technology',
+  'business',
+  'tourism',
+  'energy',
+  'labor',
+  'governance',
+] as const;
+
+export type DatasetCategory = (typeof DATASET_CATEGORIES)[number];
 
 export interface Dataset {
   id: string;

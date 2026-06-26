@@ -1,4 +1,4 @@
-export type FileFormat = 'csv' | 'json' | 'xlsx' | 'parquet' | 'zip';
+export type { FileFormat } from '@shared/types/dataset.types';
 
 export interface DatasetAuthor {
   id: string;

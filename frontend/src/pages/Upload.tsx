@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CloudUpload, File, X, Plus, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { CloudUpload, File, X, Plus, ChevronDown, Eye, EyeOff, XCircle, RefreshCw, Clock } from 'lucide-react';
 import { TagDrawer } from '@/components/ui/TagDrawer';
 import {
   DropdownMenu,
@@ -10,14 +10,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { datasetsApi } from '@/api/datasets';
 import { formatFileSize } from '@/lib/dataset-utils';
+import { darkToast } from '@/components/ui/dark-toast';
+import { DATASET_CATEGORIES, FILE_FORMATS } from '@shared/types/dataset.types';
 
-const ALLOWED_EXTENSIONS = ['csv', 'json', 'xlsx', 'parquet', 'zip'] as const;
+const ALLOWED_EXTENSIONS = FILE_FORMATS;
 type AllowedExt = (typeof ALLOWED_EXTENSIONS)[number];
 
-const CATEGORIES = [
-  'economics', 'health', 'education', 'environment',
-  'population', 'infrastructure', 'agriculture', 'other',
-] as const;
+const CATEGORIES = DATASET_CATEGORIES;
 
 const VISIBILITY_OPTIONS = [
   { value: 'private' as const, Icon: EyeOff, label: 'Private', description: 'Only visible to you' },
@@ -37,6 +36,20 @@ function filenameToTitle(filename: string): string {
 
 const LABEL_COL = 'w-36 shrink-0 text-sm font-semibold text-foreground';
 const ROW = 'flex items-start gap-4 border-b border-[#e5e7eb] px-6 py-5';
+
+function formatSpeed(bytesPerSec: number): string {
+  if (bytesPerSec >= 1024 * 1024) return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+  if (bytesPerSec >= 1024) return `${(bytesPerSec / 1024).toFixed(1)} KB/s`;
+  return `${Math.round(bytesPerSec)} B/s`;
+}
+
+function formatTimeRemaining(seconds: number): string {
+  if (seconds >= 60) {
+    const m = Math.round(seconds / 60);
+    return `${m} minute${m === 1 ? '' : 's'} remaining`;
+  }
+  return `${seconds} second${seconds === 1 ? '' : 's'} remaining`;
+}
 
 export default function Upload() {
   const navigate = useNavigate();
@@ -59,7 +72,12 @@ export default function Upload() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [uploadSpeed, setUploadSpeed] = useState(0);
+  const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const lastProgressRef = useRef<{ loaded: number; time: number } | null>(null);
 
   // Auto-expand textarea
   const autoResize = (el: HTMLTextAreaElement) => {
@@ -123,16 +141,52 @@ export default function Upload() {
 
     setIsUploading(true);
     setProgress(0);
+    setUploadSpeed(0);
+    setTimeRemaining(null);
+    lastProgressRef.current = null;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const trackProgress = (pct: number) => {
+      setProgress(pct);
+      if (pct >= 100) {
+        setIsProcessing(true);
+        return;
+      }
+      const now = Date.now();
+      const loaded = (pct / 100) * file.size;
+      if (lastProgressRef.current) {
+        const dt = (now - lastProgressRef.current.time) / 1000;
+        const dl = loaded - lastProgressRef.current.loaded;
+        if (dt > 0.1 && dl > 0) {
+          const speed = dl / dt;
+          setUploadSpeed(speed);
+          setTimeRemaining(Math.max(0, Math.round((file.size - loaded) / speed)));
+        }
+      }
+      lastProgressRef.current = { loaded, time: now };
+    };
 
     try {
-      const dataset = await datasetsApi.upload(form, setProgress);
+      const dataset = await datasetsApi.upload(form, trackProgress, controller.signal);
+      darkToast('Upload Completed');
       navigate(`/datasets/${dataset.slug}`);
     } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'CanceledError' || (err as { name?: string })?.name === 'AbortError') {
+        setIsUploading(false);
+        setIsProcessing(false);
+        setProgress(0);
+        setUploadSpeed(0);
+        setTimeRemaining(null);
+        return;
+      }
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
         'Upload failed. Please try again.';
       setSubmitError(msg);
       setIsUploading(false);
+      setIsProcessing(false);
       setProgress(0);
     }
   };
@@ -148,7 +202,14 @@ export default function Upload() {
     setFieldErrors({});
     setSubmitError('');
     setProgress(0);
+    setUploadSpeed(0);
+    setTimeRemaining(null);
+    setIsProcessing(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleCancelUpload = () => {
+    abortControllerRef.current?.abort();
   };
 
   const ext = file ? (fileExt(file.name) as AllowedExt) : null;
@@ -209,7 +270,7 @@ export default function Upload() {
                   <span className="font-bold underline underline-offset-2">browse</span>
                 </p>
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  Supported formats: {ALLOWED_EXTENSIONS.join(', ')} • Max 100 MB
+                  Supported formats: {ALLOWED_EXTENSIONS.join(', ')} • Max 500 MB
                 </p>
               </>
             )}
@@ -361,44 +422,89 @@ export default function Upload() {
           </div>
         </div>
 
-        {/* Progress */}
-        {isUploading && (
-          <div className="mt-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Uploading…</span>
-              <span>{progress}%</span>
-            </div>
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#e5e7eb]">
-              <div
-                className="h-full bg-foreground transition-all duration-200"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {submitError && (
+        {submitError && !isUploading && (
           <p className="mt-3 text-sm text-destructive">{submitError}</p>
         )}
 
-        {/* Actions */}
-        <div className="mt-4 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={handleReset}
-            disabled={isUploading}
-            className="text-sm font-semibold text-foreground hover:text-foreground/70 disabled:opacity-40"
-          >
-            Reset
-          </button>
-          <button
-            type="submit"
-            disabled={isUploading}
-            className="rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background transition-colors hover:bg-foreground/85 disabled:opacity-60"
-          >
-            {isUploading ? `Uploading… ${progress}%` : 'Create'}
-          </button>
-        </div>
+        {isUploading && file ? (
+          <div className="mt-4 rounded-2xl border border-[#e5e7eb] bg-[#f9fafb] p-5">
+            {/* File info */}
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#e2e8f0]">
+                <File className="size-6 text-[#0f172a]" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-[#0f172a]">{file.name}</p>
+                <p className="text-xs text-[#64748b]">{formatFileSize(file.size)}</p>
+              </div>
+              <span className="shrink-0 text-lg font-bold text-[#0f172a]">
+                {isProcessing ? '100%' : `${progress}%`}
+              </span>
+            </div>
+
+            {/* Progress bar */}
+            <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-[#e5e7eb]">
+              {isProcessing ? (
+                <div className="h-full w-full animate-pulse rounded-full bg-[#0f172a]" />
+              ) : (
+                <div
+                  className="h-full rounded-full bg-[#0f172a] transition-all duration-200"
+                  style={{ width: `${progress}%` }}
+                />
+              )}
+            </div>
+
+            {/* Speed + ETA  /  Processing message */}
+            <div className="mb-4 flex items-center justify-between text-xs text-[#64748b]">
+              {isProcessing ? (
+                <span className="flex items-center gap-1.5">
+                  <RefreshCw className="size-3.5 animate-spin" />
+                  Processing on server…
+                </span>
+              ) : (
+                <>
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw className="size-3.5" />
+                    {uploadSpeed > 0 ? formatSpeed(uploadSpeed) : '—'}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="size-3.5" />
+                    {timeRemaining !== null ? formatTimeRemaining(timeRemaining) : '—'}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <hr className="mb-4 border-[#e5e7eb]" />
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleCancelUpload}
+                className="flex items-center gap-2 rounded-full border border-[#e5e7eb] px-4 py-2 text-sm font-medium text-[#0f172a] transition-colors hover:border-[#0f172a]"
+              >
+                <XCircle className="size-4" />
+                Cancel Upload
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="text-sm font-semibold text-foreground hover:text-foreground/70"
+            >
+              Reset
+            </button>
+            <button
+              type="submit"
+              className="rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background transition-colors hover:bg-foreground/85"
+            >
+              Create
+            </button>
+          </div>
+        )}
       </form>
 
       <TagDrawer

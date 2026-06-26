@@ -1,9 +1,11 @@
 import multer, { MulterError } from 'multer';
 import { ValidationError } from '@utils/errors';
 import logger from '@utils/logger';
+import { FILE_FORMATS } from '@shared/types/dataset.types';
 
-const ALLOWED_EXTENSIONS = new Set(['csv', 'json', 'xlsx', 'parquet', 'zip']);
-const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
+const ALLOWED_EXTENSIONS = new Set(FILE_FORMATS);
+const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 100 MB
+
 
 function rejectTraversal(req: Express.Request, filename: string): boolean {
   if (/\.\.|[/\\]/.test(filename)) {

@@ -36,6 +36,17 @@ export async function uploadFile(
   );
 }
 
+/** Downloads an R2 object and returns its full content as a Buffer. */
+export async function downloadFileBuffer(bucket: string, key: string): Promise<Buffer> {
+  const { Body } = await r2.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if (!Body) throw new Error(`Empty body for R2 key: ${key}`);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of Body as AsyncIterable<Uint8Array>) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Permanently removes an object from R2. Always call on dataset deletion. */
 export async function deleteFile(bucket: string, key: string): Promise<void> {
   await r2.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));

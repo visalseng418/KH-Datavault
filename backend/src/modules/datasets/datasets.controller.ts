@@ -18,6 +18,8 @@ import {
   getPopularTags,
   getPopularCategories,
   getSuggestions,
+  getZipEntries,
+  getZipEntryPreview,
 } from '@modules/datasets/datasets.service';
 import { ValidationError } from '@utils/errors';
 import {
@@ -27,6 +29,7 @@ import {
   addVersionSchema,
   downloadVersionSchema,
   suggestSchema,
+  zipPreviewSchema,
 } from '@modules/datasets/datasets.validator';
 
 export const createDataset = async (req: Request, res: Response): Promise<void> => {
@@ -129,6 +132,17 @@ export const deleteDescriptionImageHandler = async (req: Request, res: Response)
   if (!key || typeof key !== 'string') throw new ValidationError('Image key is required');
   await deleteDescriptionImage(req.params.id, req.user!.id, key);
   res.status(204).end();
+};
+
+export const getZipEntriesHandler = async (req: Request, res: Response): Promise<void> => {
+  const result = await getZipEntries(req.params.id, req.user?.id);
+  res.json(result);
+};
+
+export const getZipEntryPreviewHandler = async (req: Request, res: Response): Promise<void> => {
+  const { entry } = zipPreviewSchema.parse(req.query);
+  const result = await getZipEntryPreview(req.params.id, entry, req.user?.id);
+  res.json(result);
 };
 
 export const downloadDatasetHandler = async (req: Request, res: Response): Promise<void> => {
