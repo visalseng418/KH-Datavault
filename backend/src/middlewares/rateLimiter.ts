@@ -16,7 +16,7 @@ export function createRateLimiter(windowMs: number, max: number) {
     handler(req: Request, res: Response, _next: NextFunction) {
       logger.warn('Rate limit hit', { ip: req.ip, method: req.method, path: req.path });
       res.setHeader('Retry-After', Math.ceil(windowMs / 1000));
-      res.status(429).json({ message: 'Too many requests, please try again later.' });
+      res.status(429).json({ error: 'Too many requests, please try again later.' });
     },
   });
 }

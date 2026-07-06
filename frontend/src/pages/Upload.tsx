@@ -181,6 +181,7 @@ export default function Upload() {
         setTimeRemaining(null);
         return;
       }
+      console.error('Dataset upload failed:', err);
       const msg =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
         'Upload failed. Please try again.';

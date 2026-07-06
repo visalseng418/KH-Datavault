@@ -23,10 +23,13 @@ export const errorHandler = (
   }
 
   if (err instanceof MulterError) {
-    const message = err.code === 'LIMIT_FILE_SIZE'
-      ? 'File too large. Maximum allowed size is 5 MB.'
-      : `Upload error: ${err.message}`;
-    logger.warn('Multer error', { code: err.code, path: req.path });
+    let message = `Upload error: ${err.message}`;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      message = err.field === 'file'
+        ? 'File too large. Maximum allowed size is 500 MB.'
+        : 'File too large. Maximum allowed size is 5 MB.';
+    }
+    logger.warn('Multer error', { code: err.code, field: err.field, path: req.path });
     res.status(422).json({ error: message });
     return;
   }
