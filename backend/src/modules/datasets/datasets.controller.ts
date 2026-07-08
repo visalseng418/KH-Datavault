@@ -117,7 +117,6 @@ export const getPopularCategoriesHandler = async (_req: Request, res: Response):
 };
 
 export const getTopContributorsHandler = async (_req: Request, res: Response): Promise<void> => {
-  res.setHeader('Cache-Control', PUBLIC_CACHE);
   const result = await getTopContributors();
   res.json(result);
 };
