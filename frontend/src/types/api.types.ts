@@ -94,6 +94,16 @@ export interface DatasetStats {
   total: number;
   categoryCount: number;
   formatCount: number;
+  contributorCount: number;
+}
+
+export interface TopContributor {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  username: string | null;
+  datasetCount: number;
 }
 
 export interface DashboardStats {

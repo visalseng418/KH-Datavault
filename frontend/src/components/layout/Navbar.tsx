@@ -29,60 +29,68 @@ export default function Navbar() {
           <span className="text-sm font-semibold tracking-tight">KH DataHub</span>
         </Link>
 
-        {/* Nav links */}
-        <nav className="hidden items-center gap-1 sm:flex">
-          <Link
-            to="/datasets"
-            className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            Datasets
-          </Link>
-          {user && (
+        <div className="flex items-center gap-6">
+          {/* Nav links */}
+          <nav className="hidden items-center gap-1 sm:flex">
             <Link
-              to="/upload"
+              to="/datasets"
               className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              Upload
+              Browse
             </Link>
-          )}
-        </nav>
+            {user && (
+              <Link
+                to="/upload"
+                className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                Upload
+              </Link>
+            )}
+            <Link
+              to="/"
+              className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Docs
+            </Link>
+          </nav>
 
-        {/* Auth */}
-        <div className="flex items-center gap-2">
-          {user ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <UserAvatar name={user.name} avatarUrl={user.avatarUrl} className="size-8" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-72">
-                <div className="px-2 py-1.5">
-                  <p className="text-sm font-medium">{user.name}</p>
-                  <p className="text-xs text-muted-foreground">{user.email}</p>
-                </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate('/dashboard')} className="flex items-center gap-2">
-                  <LayoutDashboard className="size-4" />
-                  Your Datasets
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/settings')} className="flex items-center gap-2">
-                  <UserCog className="size-4" />
-                  Your Profile
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={handleLogout}
-                  className="flex items-center gap-2 text-destructive focus:text-destructive"
-                >
-                  <LogOut className="size-4" />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <Button size="sm" onClick={() => navigate('/login')}>
-              Sign in
-            </Button>
-          )}
+          {/* Auth */}
+          <div className="flex items-center gap-2">
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <UserAvatar name={user.name} avatarUrl={user.avatarUrl} className="size-8" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-72">
+                  <div className="px-2 py-1.5">
+                    <p className="text-sm font-medium">{user.name}</p>
+                    <p className="text-xs text-muted-foreground">{user.email}</p>
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate('/dashboard')} className="flex items-center gap-2">
+                    <LayoutDashboard className="size-4" />
+                    Your Datasets
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/settings')} className="flex items-center gap-2">
+                    <UserCog className="size-4" />
+                    Your Profile
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 text-destructive focus:text-destructive"
+                  >
+                    <LogOut className="size-4" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button size="sm" onClick={() => navigate('/login')}>
+                Sign in
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </header>

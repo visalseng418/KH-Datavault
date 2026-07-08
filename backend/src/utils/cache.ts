@@ -10,6 +10,7 @@ export const CACHE_KEYS = {
   DATASET_LIST: (queryHash: string) => `datasets:list:${queryHash}`,
   PLATFORM_STATS: 'datasets:stats',
   USER_PROFILE: (id: string) => `users:profile:${id}`,
+  TOP_CONTRIBUTORS: 'contributors:top',
 };
 
 export const CACHE_TTL = {
@@ -19,6 +20,7 @@ export const CACHE_TTL = {
   DATASET_LIST: 120,         // 2 min
   PLATFORM_STATS: 600,       // 10 min
   USER_PROFILE: 300,         // 5 min
+  TOP_CONTRIBUTORS: 300,     // 5 min
 };
 
 // --- Helpers ------------------------------------------------------------------

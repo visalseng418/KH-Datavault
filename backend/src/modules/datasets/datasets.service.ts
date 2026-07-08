@@ -98,11 +98,12 @@ export async function uploadDataset(
 
     addDatasetToSuggestions(dataset.title, dataset.tags);
 
-    // New dataset affects list results, platform stats, and category counts
+    // New dataset affects list results, platform stats, category counts, and contributor rankings
     await Promise.all([
       deleteCacheByPattern('datasets:list:*'),
       deleteCache(CACHE_KEYS.PLATFORM_STATS),
       deleteCache(CACHE_KEYS.POPULAR_CATEGORIES),
+      deleteCache(CACHE_KEYS.TOP_CONTRIBUTORS),
     ]);
 
     return dataset;
@@ -121,16 +122,21 @@ export async function getDatasetStats(): Promise<{
   total: number;
   categoryCount: number;
   formatCount: number;
+  contributorCount: number;
 }> {
-  const cached = await getCache<{ total: number; categoryCount: number; formatCount: number }>(
-    CACHE_KEYS.PLATFORM_STATS
-  );
+  const cached = await getCache<{
+    total: number;
+    categoryCount: number;
+    formatCount: number;
+    contributorCount: number;
+  }>(CACHE_KEYS.PLATFORM_STATS);
   if (cached) return cached;
 
   // categoryCount and formatCount come from the shared constants — platform capabilities, not DB aggregates.
   const [result] = await db
     .select({
       total: sql<number>`count(*) filter (where ${datasets.isPublic} = true)::int`,
+      contributorCount: sql<number>`count(distinct ${datasets.userId}) filter (where ${datasets.isPublic} = true)::int`,
     })
     .from(datasets);
 
@@ -138,6 +144,7 @@ export async function getDatasetStats(): Promise<{
     total: result?.total ?? 0,
     categoryCount: DATASET_CATEGORIES.length,
     formatCount: fileFormatEnum.enumValues.length,
+    contributorCount: result?.contributorCount ?? 0,
   };
 
   await setCache(CACHE_KEYS.PLATFORM_STATS, stats, CACHE_TTL.PLATFORM_STATS);
@@ -759,6 +766,49 @@ export async function deleteDescriptionImage(
 // --- Autocomplete -------------------------------------------------------------
 
 export { getSuggestions } from '@modules/datasets/datasets.suggestions';
+
+// --- Top contributors -----------------------------------------------------------
+
+export interface TopContributor {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  username: string | null;
+  datasetCount: number;
+}
+
+export async function getTopContributors(): Promise<TopContributor[]> {
+  const cached = await getCache<TopContributor[]>(CACHE_KEYS.TOP_CONTRIBUTORS);
+  if (cached) return cached;
+
+  const result = await db.execute<{
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    bio: string | null;
+    username: string | null;
+    datasetCount: number;
+  }>(sql`
+    SELECT
+      u.id,
+      u.name,
+      u.avatar_url as "avatarUrl",
+      u.bio,
+      u.username,
+      count(d.id)::int as "datasetCount"
+    FROM datasets d
+    JOIN users u ON u.id = d.user_id
+    WHERE d.is_public = true AND d.archived_at IS NULL
+    GROUP BY u.id
+    ORDER BY count(d.id) DESC
+    LIMIT 4
+  `);
+
+  const contributors = result.rows as TopContributor[];
+  await setCache(CACHE_KEYS.TOP_CONTRIBUTORS, contributors, CACHE_TTL.TOP_CONTRIBUTORS);
+  return contributors;
+}
 
 // --- Popular categories -------------------------------------------------------
 

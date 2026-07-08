@@ -20,6 +20,7 @@ import {
   deleteDescriptionImageHandler,
   getPopularTagsHandler,
   getPopularCategoriesHandler,
+  getTopContributorsHandler,
   getSuggestionsHandler,
   getZipEntriesHandler,
   getZipEntryPreviewHandler,
@@ -42,6 +43,7 @@ router.get('/stats', asyncHandler(getStatsHandler));
 router.get('/suggest', listLimiter, asyncHandler(getSuggestionsHandler));
 router.get('/tags/popular', asyncHandler(getPopularTagsHandler));
 router.get('/categories/popular', asyncHandler(getPopularCategoriesHandler));
+router.get('/contributors/top', asyncHandler(getTopContributorsHandler));
 router.get('/:id/download', downloadLimiter, optionalAuth, asyncHandler(downloadDatasetHandler));
 router.get('/:id/versions', listLimiter, optionalAuth, asyncHandler(getDatasetVersionsHandler));
 router.get('/:id/zip-entries', listLimiter, optionalAuth, asyncHandler(getZipEntriesHandler));

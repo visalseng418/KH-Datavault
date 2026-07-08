@@ -17,6 +17,7 @@ import {
   deleteDescriptionImage,
   getPopularTags,
   getPopularCategories,
+  getTopContributors,
   getSuggestions,
   getZipEntries,
   getZipEntryPreview,
@@ -112,6 +113,12 @@ export const getPopularTagsHandler = async (_req: Request, res: Response): Promi
 export const getPopularCategoriesHandler = async (_req: Request, res: Response): Promise<void> => {
   res.setHeader('Cache-Control', PUBLIC_CACHE);
   const result = await getPopularCategories();
+  res.json(result);
+};
+
+export const getTopContributorsHandler = async (_req: Request, res: Response): Promise<void> => {
+  res.setHeader('Cache-Control', PUBLIC_CACHE);
+  const result = await getTopContributors();
   res.json(result);
 };
 

@@ -1,5 +1,5 @@
 import client from '@/api/client';
-import type { Dataset, DatasetDetail, DatasetStats, PaginatedResponse, DatasetPreview } from '@/types/api.types';
+import type { Dataset, DatasetDetail, DatasetStats, PaginatedResponse, DatasetPreview, TopContributor } from '@/types/api.types';
 
 export interface ZipEntry {
   name: string;
@@ -74,6 +74,9 @@ export const datasetsApi = {
 
   popularCategories: () =>
     client.get<{ categories: { category: string; count: number }[] }>('/datasets/categories/popular').then((r) => r.data),
+
+  topContributors: () =>
+    client.get<TopContributor[]>('/datasets/contributors/top').then((r) => r.data),
 
   suggest: (q: string, limit = 8) =>
     client
