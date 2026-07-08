@@ -6,7 +6,7 @@ import { uploadFile, deleteFile, getPublicUrl } from '@config/r2';
 import { env } from '@config/env';
 import { NotFoundError, ConflictError } from '@utils/errors';
 import logger from '@utils/logger';
-import { getCache, setCache, deleteCacheByPattern, CACHE_KEYS, CACHE_TTL } from '@utils/cache';
+import { getCache, setCache, deleteCache, deleteCacheByPattern, CACHE_KEYS, CACHE_TTL } from '@utils/cache';
 import { PUBLIC_COLUMNS, AUTHOR_COLUMNS as DATASET_AUTHOR_COLUMNS } from '@modules/datasets/datasets.constants';
 import type { FileFormat } from '@shared/types/dataset.types';
 import type { DatasetSummary } from '@modules/datasets/datasets.service';
@@ -280,6 +280,7 @@ export async function uploadAvatar(userId: string, file: Express.Multer.File) {
 
     logger.info('Avatar updated', { userId });
     await deleteCacheByPattern(`${CACHE_KEYS.USER_PROFILE(userId)}:*`);
+    await deleteCache(CACHE_KEYS.TOP_CONTRIBUTORS);
     return updated;
   } catch (error) {
     await deleteFile(env.R2_ASSETS_BUCKET, key).catch((cleanupErr: unknown) =>
@@ -331,6 +332,7 @@ export async function deleteMyAccount(userId: string): Promise<void> {
   await db.delete(users).where(eq(users.id, userId));
 
   await deleteCacheByPattern(`${CACHE_KEYS.USER_PROFILE(userId)}:*`);
+  await deleteCache(CACHE_KEYS.TOP_CONTRIBUTORS);
   logger.info('Account deleted', { userId, datasetsRemoved: userDatasets.length });
 }
 
@@ -409,5 +411,6 @@ export async function updateMyProfile(userId: string, input: UpdateProfileInput)
   if (!updated) throw new NotFoundError('User not found');
   logger.info('Profile updated', { userId, fields: Object.keys(set) });
   await deleteCacheByPattern(`${CACHE_KEYS.USER_PROFILE(userId)}:*`);
+  await deleteCache(CACHE_KEYS.TOP_CONTRIBUTORS);
   return updated;
 }
