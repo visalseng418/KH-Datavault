@@ -3,6 +3,8 @@
     "target": "ES2022",
     "module": "commonjs",
     "lib": ["ES2022"],
+    "moduleResolution": "bundler",
+    "moduleResolution": "node",
     "outDir": "./dist",
     "rootDir": "..",
     "strict": true,
@@ -25,6 +27,6 @@
     "require": ["tsconfig-paths/register"],
     "transpileOnly": true
   },
-  "include": ["src/**/*", "../shared/**/*"],
+  "include": ["src/**/*", "test/**/*", "../shared/**/*"],
   "exclude": ["node_modules", "dist"]
 }

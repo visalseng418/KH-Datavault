@@ -49,3 +49,15 @@ export const SYSTEM_TAGS = [
   'tourism', 'finance', 'transport', 'energy', 'housing',
   'unemployment', 'deforestation', 'biodiversity', 'culture', 'sport',
 ] as const;
+
+
+// MIME types file-type's magic-byte detection would report for a genuine file
+// of this extension. Formats not listed here (csv/json/txt) are plain text —
+// they have no binary signature, so file-type returns undefined for them and
+// that's expected, not a rejection.
+export const EXPECTED_MAGIC_MIME: Partial<Record<FileFormat, string[]>> = {
+  xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'], // xlsx is itself a zip container
+  zip: ['application/zip'],
+  // parquet has a magic footer ('PAR1') but file-type doesn't detect it as of writing —
+  // leave unlisted so it falls through to the "undetectable" branch below.
+};

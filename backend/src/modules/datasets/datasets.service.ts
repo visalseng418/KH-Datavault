@@ -15,8 +15,12 @@ import type { CreateDatasetInput, ListDatasetsInput, UpdateDatasetInput, AddVers
 import { CONTENT_TYPES, PUBLIC_COLUMNS, AUTHOR_COLUMNS, SYSTEM_TAGS } from '@modules/datasets/datasets.constants';
 import { type FileFormat, DATASET_CATEGORIES } from '@shared/types/dataset.types';
 import { getDatasetById, assertOwner, getDatasetVersion, getDatasetVersionsByDatasetId } from '@modules/datasets/datasets.repository';
+import { assertMagicBytesMatch } from '@modules/datasets/datasets.upload-guard';
+import { assertZipSafeToExpand } from '@modules/datasets/datasets.zip-guard';
 import { getCache, setCache, deleteCache, deleteCacheByPattern, CACHE_KEYS, CACHE_TTL } from '@utils/cache';
 import { addDatasetToSuggestions, removeDatasetFromSuggestions } from '@modules/datasets/datasets.suggestions';
+import { scanBuffer } from '@config/clamav';
+
 
 export interface DatasetSummary {
   id: string;
@@ -60,6 +64,25 @@ export async function uploadDataset(
 ): Promise<DatasetRow> {
   const ext = file.originalname.split('.').pop()!.toLowerCase() as FileFormat;
   const key = `datasets/${userId}/${randomUUID()}.${ext}`;
+  
+  // Validate the file's magic bytes against its claimed extension before any further processing.
+  await assertMagicBytesMatch(file.buffer, ext);
+
+  // If the file is a ZIP, check that it is safe to expand before proceeding.
+  if (ext === 'zip' || ext === 'xlsx') {
+  await assertZipSafeToExpand(file.buffer); 
+  }
+
+  // Malware Scan BEFORE anything touches R2 or the DB
+  const { isInfected, viruses } = await scanBuffer(file.buffer);
+  if (isInfected) {
+    logger.warn('Dataset upload rejected — malware detected', {
+      userId,
+      filename: file.originalname,
+      viruses,
+    });
+    throw new ValidationError('This file failed a security scan and cannot be uploaded');
+  }
 
   await uploadFile(env.R2_DATA_BUCKET, key, file.buffer, CONTENT_TYPES[ext]);
 
