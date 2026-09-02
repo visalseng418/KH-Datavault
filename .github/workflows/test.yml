@@ -1,0 +1,38 @@
+name: Backend Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Run backend test suite
+    runs-on: ubuntu-latest
+
+    # KH-Datavault is a monorepo (backend/ + frontend/ + shared/) — scope every
+    # step to backend/ so commands like `npm test` run from the right place
+    # without needing `cd backend &&` on every line.
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        # No sparse-checkout — backend/vitest.config.ts aliases '@shared' to
+        # '../shared', so the full repo (not just backend/) needs to exist
+        # on disk for module resolution to work.
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20 # matches backend/Dockerfile's node:20-alpine
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
