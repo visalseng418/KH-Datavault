@@ -49,12 +49,28 @@ services:
       retries: 5
       start_period: 5s
 
+ 
+  clamav:
+    image: clamav/clamav-debian:stable
+    container_name: kh-datahub-clamav
+    volumes:
+      - clamav_data:/var/lib/clamav   # persists signature DB across restarts/rebuilds
+    healthcheck:
+      test: ['CMD', 'clamdcheck.sh']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s   # first boot downloads the full signature DB — can take 2-3+ min
+    restart: unless-stopped
+  
+
   # ── Database migrations (runs once and exits) ────────────────────────────────
 
   migrate:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    platform: linux/amd64   # ← add this line
     container_name: kh-datahub-migrate
     command: node dist/app/src/migrate.js
     env_file: ./backend/.env
@@ -69,6 +85,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    platform: linux/amd64   # ← add this line
     container_name: kh-datahub-backend
     ports:
       - '5000:5000'
@@ -80,6 +97,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -96,3 +115,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  clamav_data:
