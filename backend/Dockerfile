@@ -6,7 +6,7 @@ WORKDIR /app
 
 # Install all deps (devDeps needed for tsc + tsc-alias)
 COPY backend/package*.json ./
-RUN npm ci --include=dev
+RUN npm install --include=dev
 
 # Compile TypeScript and rewrite path aliases in the output
 COPY backend/tsconfig.json ./
@@ -25,7 +25,7 @@ ENV NODE_ENV=production
 
 # Production dependencies only
 COPY backend/package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm install --omit=dev && npm cache clean --force
 
 # Compiled JavaScript from the builder
 COPY --from=builder /app/dist ./dist
